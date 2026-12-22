@@ -45,8 +45,14 @@ async function main() {
   await (await c.setFees(PLATFORM_FEE_BPS, RESALE_FEE_BPS, admin)).wait();
   await (await c.grantRole(await c.EVENT_MANAGER_ROLE(), admin)).wait();
   await (await c.grantRole(await c.SETTLER_ROLE(), admin)).wait();
-  // Where wallets find ticket names and images, for example https://chainpass.example
-  if (process.env.PUBLIC_URL) await (await c.setBaseURI(`${process.env.PUBLIC_URL.replace(/\/$/, "")}/api/tickets/`)).wait();
+  // Where wallets find ticket names and pictures. Without it, tokenURI is empty and wallets show a blank NFT.
+  const publicUrl = (process.env.PUBLIC_URL || (chainId === 31337 ? "http://localhost:4000" : "")).replace(/\/$/, "");
+  if (publicUrl) {
+    await (await c.setBaseURI(`${publicUrl}/api/tickets/`)).wait();
+    console.log(`Ticket metadata: ${publicUrl}/api/tickets/<ticket ID>`);
+  } else {
+    console.warn("PUBLIC_URL is not set, so wallets cannot show ticket names or pictures. Set it later with scripts/set-public-url.js.");
+  }
   if (admin !== deployer.address) {
     const adminRole = await c.DEFAULT_ADMIN_ROLE();
     await (await c.grantRole(adminRole, admin)).wait();

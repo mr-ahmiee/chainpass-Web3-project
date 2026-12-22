@@ -6,6 +6,9 @@ const { ethers } = require("ethers");
 const { ChainUnavailable, STATE, TICKETS_PER_EVENT, createChain } = require("./chain");
 const { checkPassword, createLimiter, createSessions, createStaffCode, hashPassword, hashStaffCode, seconds } = require("./auth");
 const { createGate } = require("./gate");
+const { TIERS, THEMES, eventDate } = require("./artwork");
+const { createGallery, ticketMetadata } = require("./gallery");
+const { createPinata, createStorage } = require("./storage");
 const { createRate } = require("./rate");
 const { openDatabase } = require("./db");
 
@@ -43,9 +46,30 @@ const address = (value, name) => {
   return ethers.utils.getAddress(value);
 };
 
+/** What is written on the ticket and the event page */
+function readDescription(body) {
+  check(typeof body.theme === "string" && Object.hasOwn(THEMES, body.theme), "Choose an artwork theme.");
+  const poster = body.poster || null;
+  check(poster === null || /^[0-9a-f]{64}$/.test(poster), "Upload the poster again.");
+  // The organizer's time zone, so the date printed on the ticket is the date at the venue
+  const timeZone = body.timeZone || "Asia/Karachi";
+  try {
+    eventDate({ startsAt: 0, timeZone: String(timeZone) });
+  } catch (_) {
+    fail(400, "The time zone is not known.");
+  }
+  return {
+    name: text(body.name, "Title", 80),
+    artist: text(body.artist ?? "", "Artist", 80, 0),
+    description: text(body.description ?? "", "Description", 2000, 0),
+    venue: text(body.venue, "Venue", 200),
+    city: text(body.city ?? "", "City", 80, 0),
+    theme: body.theme, poster, timeZone,
+  };
+}
+
 function readRequest(body) {
-  const imageURI = typeof body.imageURI === "string" ? body.imageURI.trim() : "";
-  check(imageURI === "" || (/^(https|ipfs):\/\/\S+$/.test(imageURI) && imageURI.length <= 500), "The banner link must start with https:// or ipfs://.");
+  check(!body.imageURI, "Upload the poster instead of linking to it.");
   const startsAt = integer(body.startsAt, "Start time", seconds() + 60, seconds() + 700 * 86400);
   const checkInAt = integer(body.checkInAt, "Check-in time", seconds() + 60, startsAt);
   const endsAt = integer(body.endsAt, "End time", startsAt + 60, startsAt + 60 * 86400);
@@ -53,17 +77,18 @@ function readRequest(body) {
   const minResalePrice = resale ? amount(body.minResalePrice, "Lowest resale price", 0n) : "0";
   const maxResalePrice = resale ? amount(body.maxResalePrice, "Highest resale price") : "0";
   check(BigInt(minResalePrice) <= BigInt(maxResalePrice), "The highest resale price must be at least the lowest.");
+  const extra = body.tiers ?? [];
+  check(Array.isArray(extra) && extra.length < TIERS.length, "Choose up to three ticket types.");
+  const supply = integer(body.supply, "Number of tickets", 1, TICKETS_PER_EVENT - 1);
+  const tiers = extra.map((t, i) => ({
+    price: amount(t?.price, `${TIERS[i + 1]} price`), supply: integer(t?.supply, `Number of ${TIERS[i + 1]} tickets`, 1, TICKETS_PER_EVENT - 1),
+  }));
+  check(tiers.reduce((sum, t) => sum + t.supply, supply) < TICKETS_PER_EVENT, "There are too many tickets in total.");
   return {
-    details: {
-      name: text(body.name, "Title", 80),
-      description: text(body.description ?? "", "Description", 2000, 0),
-      venue: text(body.venue, "Venue", 200),
-      imageURI,
-      startsAt,
-    },
+    details: { ...readDescription(body), startsAt },
     terms: {
       price: amount(body.price, "Price"),
-      supply: integer(body.supply, "Number of tickets", 1, TICKETS_PER_EVENT - 1),
+      supply, tiers,
       checkInAt, endsAt, minResalePrice, maxResalePrice,
       royaltyBps: resale ? integer(body.royaltyBps, "Royalty", 0, 5000) : 0,
     },
@@ -82,6 +107,9 @@ function createApp(config, overrides = {}) {
   const sessions = createSessions(db, config.secureCookies);
   const gate = createGate({ db, chain, config });
   const getRate = overrides.getRate || createRate(db, { fixedRate: config.fixedPkrRate });
+  const ipfs = overrides.ipfs || (config.pinataJwt && createPinata({ jwt: config.pinataJwt }));
+  const gallery = createGallery({ storage: createStorage({ db, folder: config.artFolder, ipfs }) });
+  const drawLimit = createLimiter(200, 15 * 60 * 1000);
   const loginLimit = createLimiter(10, 15 * 60 * 1000);
   const addressLimit = createLimiter(60, 15 * 60 * 1000);
   const roleCache = new Map();
@@ -133,6 +161,24 @@ function createApp(config, overrides = {}) {
   const requestRow = (id, extra = "", ...args) =>
     db.get(`SELECT * FROM requests WHERE id = ? ${extra}`, Number(id), ...args) || fail(404, "Event request not found.");
 
+  const detailsByRef = (ref) => JSON.parse((db.get("SELECT details FROM requests WHERE ref = ?", ref) || fail(404, "Event not found.")).details);
+
+  /** Everything needed to draw or describe a ticket that exists on the blockchain */
+  async function mintedTicket(ticketId) {
+    const eventId = Math.floor(ticketId / TICKETS_PER_EVENT);
+    const [event, owner] = await Promise.all([chain.event(eventId), chain.ownerOf(ticketId)]);
+    check(owner, "Ticket not found.", 404);
+    const find = () => db.get("SELECT details, details_hash FROM requests WHERE event_id = ?", eventId);
+    if (!find()) await linkedEvents(eventId);
+    const row = find();
+    // Only the description that was approved on the blockchain may appear on a ticket
+    check(row && row.details_hash === event.detailsHash, "Ticket not found.", 404);
+    return { ticketId, details: JSON.parse(row.details), tier: await chain.tierOf(ticketId), state: event.state };
+  }
+  const image = (picture, cache) => ({ picture, cache });
+  // An approved ticket's picture never changes
+  const LONG = "public, max-age=604800";
+
   async function resaleHistory(eventId) {
     let complete = true;
     try {
@@ -159,7 +205,7 @@ function createApp(config, overrides = {}) {
       checkedIn: entries.size,
       tickets: tickets.map((t) => {
         const id = t.ticketId.toNumber();
-        return { id, owner: ethers.constants.AddressZero === t.owner ? null : t.owner, checkedInAt: entries.get(id) || null };
+        return { id, tier: t.tier, owner: ethers.constants.AddressZero === t.owner ? null : t.owner, checkedInAt: entries.get(id) || null };
       }),
       resales,
     };
@@ -176,11 +222,19 @@ function createApp(config, overrides = {}) {
       // Details stay as the exact text that was hashed, so the website can check them against the contract
       return { events: db.all("SELECT event_id AS id, details FROM requests WHERE event_id IS NOT NULL") };
     },
+    // Ticket metadata and pictures. Public, and readable by wallets and marketplaces on other sites.
     "GET /api/tickets/:id": async (req, { id }) => {
-      const row = db.get("SELECT details FROM requests WHERE event_id = ?", Math.floor(Number(id) / TICKETS_PER_EVENT)) || fail(404, "Ticket not found.");
-      const details = JSON.parse(row.details);
-      return { name: `${details.name}, ticket ${Number(id) % TICKETS_PER_EVENT}`, description: details.description, image: details.imageURI };
+      const ticket = await mintedTicket(Number(id));
+      const published = await gallery.publish(ticket.details, ticket.tier, ticket.ticketId);
+      return ticketMetadata({ ...ticket, image: published || `${config.publicUrl}/api/tickets/${id}/image.png`, publicUrl: config.publicUrl });
     },
+    "GET /api/tickets/:id/image.png": async (req, { id, size }) => {
+      const { details, tier, ticketId } = await mintedTicket(Number(id));
+      return image(await gallery.ticket(details, tier, ticketId, size === "small"), LONG);
+    },
+    // The reference is random, so artwork of a request that is not public yet cannot be guessed
+    "GET /api/artwork/:ref": async (req, { ref }) => image(await gallery.banner(detailsByRef(ref)), LONG),
+    "GET /api/artwork/:ref/:tier": async (req, { ref, tier }) => image(await gallery.ticket(detailsByRef(ref), Number(tier), null, true), LONG),
 
     // Organizer accounts
     "POST /api/organizer/register": async (req, _, body, res) => {
@@ -212,6 +266,7 @@ function createApp(config, overrides = {}) {
       const user = organizer(req);
       check(db.get("SELECT COUNT(*) AS n FROM requests WHERE organizer_id = ? AND status = 'pending'", user.id).n < 20, "You have too many pending requests.");
       const { details, terms, payout } = readRequest(body);
+      check(!details.poster || gallery.hasPoster(details.poster), "Upload the poster again.");
       const ref = crypto.randomBytes(6).toString("hex");
       // The reference makes every hash unique, even for two events with the same description
       const json = JSON.stringify({ ref, ...details });
@@ -219,6 +274,19 @@ function createApp(config, overrides = {}) {
         "INSERT INTO requests (organizer_id, ref, details, details_hash, terms, payout, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
         user.id, ref, json, ethers.utils.id(json), JSON.stringify(terms), payout, seconds());
       return requestView(requestRow(lastInsertRowid));
+    },
+    "POST /api/organizer/posters": async (req, _, body) => {
+      check(drawLimit(organizer(req).id), "Too many images. Wait 15 minutes and try again.", 429);
+      const { hash, problem } = gallery.savePoster(Buffer.from(String(body.image || ""), "base64"));
+      check(hash, problem);
+      return { poster: hash };
+    },
+    "POST /api/organizer/preview": async (req, _, body) => {
+      check(drawLimit(organizer(req).id), "Too many previews. Wait 15 minutes and try again.", 429);
+      const details = { ref: "preview", ...readDescription({ ...body, name: body.name?.trim() || "Your event", venue: body.venue?.trim() || "Venue" }),
+        startsAt: integer(body.startsAt, "Start time", 0, seconds() + 700 * 86400) };
+      check(!details.poster || gallery.hasPoster(details.poster), "Upload the poster again.");
+      return { designs: await gallery.preview(details, TIERS.map((_, i) => i)) };
     },
     "GET /api/organizer/requests/:id/payout-message": async (req, { id }) =>
       ({ message: payoutMessage(requestRow(id, "AND organizer_id = ?", organizer(req).id), config) }),
@@ -358,7 +426,8 @@ function createApp(config, overrides = {}) {
       const eventId = Math.floor(listing.ticketId / TICKETS_PER_EVENT);
       const [event, owner, nonce, now] = await Promise.all([chain.event(eventId), chain.ownerOf(listing.ticketId), chain.listingNonce(listing.ticketId), chain.now()]);
       check(event.state === STATE.ACTIVE && now < event.checkInAt, "Resale is closed for this event.");
-      check(event.maxResalePrice.gte(listing.price) && event.minResalePrice.lte(listing.price), "The price is outside the allowed range.");
+      const [lowest, highest] = await chain.resaleLimits(event, listing.ticketId);
+      check(highest.gte(listing.price) && lowest.lte(listing.price), "The price is outside the allowed range.");
       check(nonce.eq(listing.nonce), "This listing is out of date. Try again.");
       check(owner && chain.listingSigner(listing, String(body.signature)) === owner, "The listing was not signed by the ticket owner.", 403);
       // An earlier signature stays valid on-chain until it expires or is cancelled, so a new price must not hide it
@@ -386,7 +455,7 @@ function createApp(config, overrides = {}) {
 
   const compiled = Object.entries(routes).map(([key, handler]) => {
     const [method, route] = key.split(" ");
-    return { method, handler, pattern: new RegExp(`^${route.replace(":id", "(?<id>\\d{1,15})")}$`) };
+    return { method, handler, pattern: new RegExp(`^${route.replace(".", "\\.").replace(":id", "(?<id>\\d{1,15})").replace(":ref", "(?<ref>[0-9a-f]{12})").replace(":tier", "(?<tier>[0-2])")}$`) };
   });
 
   async function handleApi(req, res, { pathname, searchParams }) {
@@ -395,8 +464,8 @@ function createApp(config, overrides = {}) {
     // Browsers cannot send JSON across sites without permission, which this server never gives
     if (req.method === "POST") check((req.headers["content-type"] || "").startsWith("application/json"), "Send JSON.", 415);
     if (/login|register|challenge/.test(pathname)) check(addressLimit(req.ip), "Too many attempts. Wait 15 minutes and try again.", 429);
-    const body = req.method === "POST" ? await readJson(req) : undefined;
-    return route.handler(req, { count: searchParams.get("count"), ...route.pattern.exec(pathname).groups }, body, res);
+    const body = req.method === "POST" ? await readJson(req, pathname.endsWith("/posters") ? MAX_POSTER : 32768) : undefined;
+    return route.handler(req, { count: searchParams.get("count"), size: searchParams.get("size"), ...route.pattern.exec(pathname).groups }, body, res);
   }
 
   const server = http.createServer(async (req, res) => {
@@ -405,7 +474,11 @@ function createApp(config, overrides = {}) {
       const url = new URL(req.url, "http://localhost");
       const { pathname } = url;
       if (!pathname.startsWith("/api/") && pathname !== "/api") return serveWebsite(config, pathname, res);
-      send(res, 200, await handleApi(req, res, url));
+      // Wallets and marketplaces read tickets from their own pages. These answers are public and need no sign-in.
+      if (/^\/api\/tickets\//.test(pathname)) res.setHeader("Access-Control-Allow-Origin", "*");
+      const result = await handleApi(req, res, url);
+      if (result.picture) return sendImage(res, result);
+      send(res, 200, result);
     } catch (error) {
       if (error instanceof HttpError) return send(res, error.status, { error: error.message });
       if (error instanceof ChainUnavailable) return send(res, 503, { error: `${config.network} could not be reached. Try again.` });
@@ -418,20 +491,30 @@ function createApp(config, overrides = {}) {
   return server;
 }
 
+function sendImage(res, { picture, cache }) {
+  res.writeHead(200, { "Content-Type": picture.type, "Content-Length": picture.data.length, "Cache-Control": cache, "X-Content-Type-Options": "nosniff" });
+  res.end(picture.data);
+}
+
 function send(res, status, body) {
   if (res.headersSent) return;
   res.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
   res.end(JSON.stringify(body));
 }
 
-async function readJson(req) {
+// A 3 MB image, written as text
+const MAX_POSTER = 4 * 1024 * 1024 + 1024;
+
+async function readJson(req, limit) {
   const chunks = [];
   let size = 0;
   for await (const chunk of req) {
     size += chunk.length;
-    check(size <= 32768, "The request is too large.", 413);
-    chunks.push(chunk);
+    if (size <= limit) chunks.push(chunk);
+    // Reading a little further lets the browser receive the message below instead of a broken connection
+    else if (size > limit * 4) break;
   }
+  check(size <= limit, "The file or message is too large.", 413);
   try {
     const body = JSON.parse(Buffer.concat(chunks).toString() || "{}");
     if (body && typeof body === "object" && !Array.isArray(body)) return body;

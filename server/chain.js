@@ -28,6 +28,7 @@ function createChain(config) {
     }
   };
 
+  const tiers = new Map();
   let cache = { at: 0, promise: null };
 
   const chain = {
@@ -71,6 +72,19 @@ function createChain(config) {
         if (error.refusal) return null;
         throw error;
       }),
+
+    /** 0 General, 1 VIP, 2 Platinum. Fixed at purchase, so it is read once. */
+    async tierOf(ticketId) {
+      if (!tiers.has(ticketId)) tiers.set(ticketId, (await read(() => contract.tierOf(ticketId))).toNumber());
+      return tiers.get(ticketId);
+    },
+
+    /** Resale limits for one ticket. They grow with the price of its type, rounded down like in the contract. */
+    async resaleLimits(event, ticketId) {
+      const tier = await chain.tierOf(ticketId);
+      const price = tier === 0 ? event.price : await read(() => contract.tierPrice(Math.floor(ticketId / TICKETS_PER_EVENT), tier));
+      return [event.minResalePrice, event.maxResalePrice].map((limit) => limit.mul(price).div(event.price));
+    },
 
     listingNonce: (ticketId) => read(() => contract.listingNonce(ticketId)),
 

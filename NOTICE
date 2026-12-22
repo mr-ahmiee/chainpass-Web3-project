@@ -7,3 +7,7 @@ is based on the Nomic Foundation Hardhat boilerplate. See LICENSE.
 
 Main changes: hardened resale, refund and transfer rules; event details; gate
 staff roles; signed QR check-in; platform fee; new ChainPass website.
+
+Ticket pictures use these fonts under the SIL Open Font License 1.1: Manrope,
+Bebas Neue, Playfair Display and Noto Naskh Arabic. They are drawn with
+@resvg/resvg-js (MPL-2.0).

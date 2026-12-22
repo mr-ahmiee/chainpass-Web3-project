@@ -11,6 +11,8 @@ const { ethers } = require("ethers");
 const { loadConfig } = require("./config");
 const { createApp } = require("./app");
 const { createRate } = require("./rate");
+const { createPinata } = require("./storage");
+const { readImage, sha256 } = require("./artwork");
 const { openDatabase } = require("./db");
 
 const ROOT = path.join(__dirname, "..");
@@ -72,21 +74,23 @@ async function staffClient(admin, eventId, app) {
 }
 const requestBody = async (o = {}) => {
   const t = await now();
-  return { name: "Campus Night", description: "Bands", venue: "Hall", imageURI: "", startsAt: t + 3 * DAY, checkInAt: t + 2 * DAY, endsAt: t + 4 * DAY,
+  return { name: "Campus Night", artist: "The Band", description: "Bands", venue: "Hall", city: "Wah Cantt", theme: "stage", timeZone: "Asia/Karachi", startsAt: t + 3 * DAY, checkInAt: t + 2 * DAY, endsAt: t + 4 * DAY,
     price: "10000000", supply: 50, canBeResold: true, minResalePrice: "5000000", maxResalePrice: "15000000", royaltyBps: 500, payout: wallets.organizer.address, ...o };
 };
+let accounts = 0;
 async function organizerClient(name) {
-  const c = client();
+  // Each server limits sign-ups per address, and all tests share one address
+  const c = client(apps[accounts++ % 2]);
   assert.equal((await c.post("/organizer/register", { username: name, password: "long enough password" })).status, 200);
   return c;
 }
 // Request, approve on-chain, and open check-in. Returns the event ID.
-async function liveEvent(organizer, { openCheckIn = true, buyers = [] } = {}) {
-  const { body: request } = await organizer.post("/organizer/requests", await requestBody());
+async function liveEvent(organizer, { openCheckIn = true, buyers = [], body } = {}) {
+  const { body: request } = await organizer.post("/organizer/requests", await requestBody(body));
   const t = request.terms;
-  await wait(tickets.connect(wallets.admin).createEvent({ ...t, payout: request.payout, disputeWindow: 600, detailsHash: request.detailsHash }, true));
+  await wait(tickets.connect(wallets.admin).createTieredEvent({ ...t, payout: request.payout, disputeWindow: 600, detailsHash: request.detailsHash }, t.tiers.map((x) => ({ ...x, sold: 0 })), true));
   const id = +(await tickets.eventCount());
-  for (const b of buyers) await wait(tickets.connect(b).purchaseTicket(id));
+  for (const b of buyers) await wait(b.wallet ? tickets.connect(b.wallet).purchaseTier(id, b.tier) : tickets.connect(b).purchaseTicket(id));
   if (openCheckIn) { await provider.send("evm_setNextBlockTimestamp", [t.checkInAt]).catch(() => {}); await provider.send("evm_mine", []); }
   return { id, request };
 }
@@ -98,7 +102,7 @@ before(async () => {
   for (let i = 0; i < 80 && !(await provider.getBlockNumber().then(() => true, () => false)); i++) await new Promise((r) => setTimeout(r, 250));
   const env = { ...process.env, LOCAL_RPC_URL: NODE_URL, DEPLOYMENTS_FILE: path.join(dir, "deployments.json") };
   execFileSync(process.execPath, [HARDHAT, "run", "scripts/deploy.js", "--network", "localhost"], { cwd: ROOT, env, stdio: "ignore" });
-  config = { ...loadConfig({ DEPLOYMENTS_FILE: env.DEPLOYMENTS_FILE, RPC_URL: await startProxy(), DATABASE: path.join(dir, "test.sqlite"), FIXED_PKR_RATE: "280" }) };
+  config = { ...loadConfig({ DEPLOYMENTS_FILE: env.DEPLOYMENTS_FILE, RPC_URL: await startProxy(), DATABASE: path.join(dir, "test.sqlite"), ART_DIR: path.join(dir, "art"), PUBLIC_URL: "https://chainpass.test/", FIXED_PKR_RATE: "280" }) };
   // Hardhat's public test phrase
   const wallet = (i) => ethers.Wallet.fromMnemonic("test test test test test test test test test test test junk", `m/44'/60'/0'/0/${i}`).connect(provider);
   wallets = { admin: wallet(0), organizer: wallet(1), ahmed: wallet(2), sami: wallet(3), stranger: wallet(4) };
@@ -141,7 +145,8 @@ test("payout address needs a signature from that address", async () => {
 
 test("bad event requests are refused", async () => {
   const org = await organizerClient("bad");
-  for (const o of [{ name: "" }, { price: "0" }, { price: "1.5" }, { price: 10 }, { supply: 0 }, { payout: "0x12" }, { imageURI: "javascript:alert(1)" }, { startsAt: 1 }, { royaltyBps: 9000 }, { minResalePrice: "99000000" }])
+  for (const o of [{ name: "" }, { price: "0" }, { price: "1.5" }, { price: 10 }, { supply: 0 }, { payout: "0x12" }, { imageURI: "javascript:alert(1)" }, { startsAt: 1 }, { royaltyBps: 9000 }, { minResalePrice: "99000000" },
+    { theme: "constructor" }, { theme: undefined }, { poster: "ab" }, { poster: "a".repeat(64) }, { timeZone: "Mars/Base" }, { tiers: [{ price: "0", supply: 1 }] }, { tiers: [{}, {}, {}] }, { tiers: [{ price: "1", supply: 999999 }] }])
     assert.equal((await org.post("/organizer/requests", await requestBody(o))).status, 400, JSON.stringify(o));
 });
 
@@ -288,6 +293,168 @@ test("before check-in, after resale and after cancellation", async () => {
   assert.equal((await scan(staff, await entryCode(sami, ticketId))).result, "valid");
   await wait(tickets.connect(wallets.admin).cancelEvent(id));
   assert.match((await scan(staff, await entryCode(ahmed, ticketId + 1))).reason, /cancelled/);
+});
+
+// --- Ticket pictures and metadata
+
+const base = () => `http://127.0.0.1:${apps[0].address().port}`;
+const VIP = { price: "25000000", supply: 5 }, PLATINUM = { price: "60000000", supply: 2 };
+const picture = async (url, app = apps[0]) => {
+  const response = await fetch(`http://127.0.0.1:${app.address().port}/api${url}`);
+  const data = Buffer.from(await response.arrayBuffer());
+  return { status: response.status, type: response.headers.get("content-type"), origin: response.headers.get("access-control-allow-origin"), data, info: readImage(data) };
+};
+const jpeg = fs.readFileSync(path.join(ROOT, "frontend/public/hero.jpg"));
+
+test("every minted ticket has its own token URI, metadata and picture", async () => {
+  const org = await organizerClient("art");
+  const { ahmed, sami } = wallets;
+  const a = await liveEvent(org, { openCheckIn: false, body: { name: "Sound <Fest> & \"More\"", tiers: [VIP, PLATINUM] }, buyers: [ahmed, { wallet: ahmed, tier: 1 }, { wallet: sami, tier: 2 }] });
+  const b = await liveEvent(org, { openCheckIn: false, body: { name: "Night Play", artist: "Rang", venue: "Arts Hall", theme: "velvet" }, buyers: [sami] });
+  const ids = [a.id * 1e6 + 1, a.id * 1e6 + 2, a.id * 1e6 + 3, b.id * 1e6 + 1];
+  const all = await Promise.all(ids.map(async (id) => {
+    const uri = await tickets.tokenURI(id);
+    assert.equal(uri, `http://localhost:4000/api/tickets/${id}`);
+    const response = await fetch(base() + new URL(uri).pathname);
+    assert.equal(response.headers.get("access-control-allow-origin"), "*");
+    return response.json();
+  }));
+  const trait = (m, name) => m.attributes.find((t) => t.trait_type === name)?.value;
+  assert.deepEqual(all.map((m) => trait(m, "Ticket Type")), ["General", "VIP", "Platinum", "General"]);
+  assert.deepEqual(all.map((m) => trait(m, "Event")), [a, a, a, b].map((e) => e.request.details.name));
+  assert.deepEqual([trait(all[3], "Artist"), trait(all[3], "Venue"), trait(all[3], "City"), trait(all[3], "Status")], ["Rang", "Arts Hall", "Wah Cantt", "Valid"]);
+  assert.equal(all[1].name, 'Sound <Fest> & "More" - VIP Ticket #00002');
+  assert.equal(all[1].external_url, `https://chainpass.test/tickets/${ids[1]}`);
+  assert.equal(new Set(all.map((m) => m.name)).size, 4);
+  // One number per ticket within an event, whatever its type
+  assert.deepEqual(all.slice(0, 3).map((m) => trait(m, "Ticket Number")), ["00001", "00002", "00003"]);
+
+  const files = await Promise.all(all.map(async (m) => {
+    assert.match(m.image, /^https:\/\/chainpass\.test\/api\/tickets\/\d+\/image\.png$/);
+    return picture(new URL(m.image).pathname.replace("/api", ""));
+  }));
+  for (const file of files) assert.deepEqual([file.status, file.type, file.info, file.origin], [200, "image/png", { type: "image/png", width: 1000, height: 1000 }, "*"]);
+  assert.equal(new Set(files.map((x) => sha256(x.data))).size, 4);
+  assert.equal((await picture(`/tickets/${ids[0]}/image.png?size=small`)).info.width, 500);
+  // The metadata must never carry something that opens the gate
+  assert.doesNotMatch(JSON.stringify(all), /CHAINPASS2|0x[0-9a-f]{40}/i);
+});
+
+test("tickets that do not exist have no metadata or picture", async () => {
+  const org = await organizerClient("ghost");
+  const { id } = await liveEvent(org, { openCheckIn: false });
+  for (const ticket of [id * 1e6 + 1, 999 * 1e6 + 1, 5]) for (const url of [`/tickets/${ticket}`, `/tickets/${ticket}/image.png`])
+    assert.equal((await picture(url)).status, 404, url);
+});
+
+test("metadata stays the same after resale while the owner changes", async () => {
+  const org = await organizerClient("art-resale");
+  const { ahmed, sami } = wallets;
+  const { id } = await liveEvent(org, { openCheckIn: false, body: { tiers: [VIP] }, buyers: [{ wallet: ahmed, tier: 1 }] });
+  const ticketId = id * 1e6 + 1;
+  const read = async () => [await tickets.tokenURI(ticketId), (await client().get(`/tickets/${ticketId}`)).body, sha256((await picture(`/tickets/${ticketId}/image.png`)).data)];
+  const before = await read();
+  // VIP costs 2.5 times General, so its limits are 12.5 to 37.5
+  const signed = async (price) => {
+    const listing = { ticketId, price, nonce: "0", expiry: (await now()) + DAY };
+    const types = { Listing: ["ticketId", "price", "nonce", "expiry"].map((name) => ({ name, type: "uint256" })) };
+    return { ...listing, signature: await ahmed._signTypedData({ name: "ChainPass", version: "2", chainId: 31337, verifyingContract: tickets.address }, types, listing) };
+  };
+  assert.equal((await client().post("/listings", await signed("12000000"))).status, 400);
+  assert.equal((await client().post("/listings", await signed("37500001"))).status, 400);
+  const good = await signed("37500000");
+  assert.equal((await client().post("/listings", good)).status, 200);
+  await wait(tickets.connect(sami).buyListedTicket(good, good.signature));
+  assert.equal(await tickets.ownerOf(ticketId), sami.address);
+  assert.deepEqual(await read(), before);
+});
+
+test("an uploaded poster is checked, saved and drawn on the ticket", async () => {
+  const org = await organizerClient("poster");
+  const upload = (data, c = org) => c.post("/organizer/posters", { image: Buffer.from(data).toString("base64") });
+  assert.equal((await upload(jpeg, client())).status, 401);
+  for (const bad of ["<svg xmlns='http://www.w3.org/2000/svg'/>", "GIF89a", "", Buffer.from("ffd8ffff", "hex"), Buffer.from("ffd8ffe00000ffe00000", "hex")]) assert.equal((await upload(bad)).status, 400);
+  const tiny = Buffer.alloc(33); Buffer.from("89504e470d0a1a0a", "hex").copy(tiny); tiny.writeUInt32BE(50, 16); tiny.writeUInt32BE(50, 20);
+  assert.match((await upload(tiny)).body.error, /at least 600/);
+  tiny.writeUInt32BE(50000, 16); tiny.writeUInt32BE(50000, 20);
+  assert.match((await upload(tiny)).body.error, /at most 4096/);
+  assert.equal((await upload(Buffer.alloc(3.5 * 1024 * 1024))).status, 413);
+  const { body } = await upload(jpeg);
+  const plain = await liveEvent(org, { openCheckIn: false, buyers: [wallets.ahmed] });
+  const withPoster = await liveEvent(org, { openCheckIn: false, body: { poster: body.poster }, buyers: [wallets.ahmed] });
+  const banner = await picture(`/artwork/${withPoster.request.ref}`);
+  assert.deepEqual([banner.type, sha256(banner.data)], ["image/jpeg", sha256(jpeg)]);
+  assert.equal((await picture(`/artwork/${plain.request.ref}`)).info.width, 1200);
+  assert.notEqual(sha256((await picture(`/tickets/${plain.id * 1e6 + 1}/image.png`)).data), sha256((await picture(`/tickets/${withPoster.id * 1e6 + 1}/image.png`)).data));
+  // The poster is part of the description whose hash is on the blockchain
+  assert.match(JSON.stringify(withPoster.request.details), new RegExp(body.poster));
+  assert.equal((await picture("/artwork/000000000000")).status, 404);
+});
+
+test("organizers preview all three ticket types before sending", async () => {
+  const org = await organizerClient("preview");
+  const send = (o, c = org) => c.post("/organizer/preview", { theme: "mosaic", startsAt: Math.floor(Date.now() / 1000), ...o });
+  assert.equal((await send({}, client())).status, 401);
+  assert.equal((await send({ theme: "nope" })).status, 400);
+  const { body } = await send({ name: "\u0000Bad \ud800 text \u0642\u0648\u0627\u0644\u06cc" });
+  assert.deepEqual(body.designs.map((d) => d.tier), ["General", "VIP", "Platinum"]);
+  assert.equal(new Set(body.designs.map((d) => d.image)).size, 3);
+  for (const d of body.designs) assert.equal(readImage(Buffer.from(d.image.split(",")[1], "base64")).width, 500);
+});
+
+test("with an IPFS provider, metadata points to ipfs:// and each picture is uploaded once", async () => {
+  const org = await organizerClient("ipfs");
+  const { id } = await liveEvent(org, { openCheckIn: false, buyers: [wallets.ahmed, wallets.ahmed, wallets.ahmed] });
+  const uploads = [];
+  let failures = 0, answer = 200;
+  const provider = http.createServer(async (req, res) => {
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    const body = Buffer.concat(chunks);
+    uploads.push({ auth: req.headers.authorization, body });
+    const bad = failures-- > 0;
+    res.writeHead(bad ? 500 : answer, { "Content-Type": "application/json" }).end(JSON.stringify({ data: { cid: `bafy${sha256(body).replace(/[0189]/g, "a")}` } }));
+  });
+  await new Promise((resolve) => provider.listen(0, "127.0.0.1", resolve));
+  const ipfs = createPinata({ jwt: "test-token", url: `http://127.0.0.1:${provider.address().port}/`, pause: 5 });
+  const app = createApp(config, { ipfs });
+  await new Promise((resolve) => app.listen(0, "127.0.0.1", resolve));
+  const metadata = async (n) => (await (await fetch(`http://127.0.0.1:${app.address().port}/api/tickets/${id * 1e6 + n}`)).json());
+  try {
+    failures = 2;
+    const [first, again] = await Promise.all([metadata(1), metadata(1)]);
+    assert.match(first.image, /^ipfs:\/\/bafy[a-z2-7]+$/);
+    assert.equal(again.image, first.image);
+    assert.equal(uploads.length, 3, "two failures and one success, shared by both requests");
+    await metadata(1);
+    assert.equal(uploads.length, 3, "the address is remembered");
+    assert.equal(uploads[2].auth, "Bearer test-token");
+    const sent = uploads[2].body.toString("latin1");
+    assert.match(sent, /name="network"\r\n\r\npublic/);
+    assert.ok(uploads[2].body.includes((await picture(`/tickets/${id * 1e6 + 1}/image.png`)).data), "the uploaded file is the ticket picture");
+    assert.notEqual((await metadata(2)).image, first.image);
+    // A refused key is not retried, and the ticket still has a working picture
+    answer = 401;
+    const before = uploads.length, third = await metadata(3);
+    assert.equal(uploads.length - before, 1);
+    assert.equal(third.image, `https://chainpass.test/api/tickets/${id * 1e6 + 3}/image.png`);
+    assert.doesNotMatch(JSON.stringify([first, third]), /test-token/);
+  } finally {
+    app.closeAllConnections(); app.close(); provider.close();
+  }
+});
+
+test("pictures are drawn once, and redrawn if a file is lost", async () => {
+  const org = await organizerClient("cache");
+  const { id } = await liveEvent(org, { openCheckIn: false, buyers: [wallets.ahmed] });
+  const url = `/tickets/${id * 1e6 + 1}/image.png`;
+  const count = () => fs.readdirSync(path.join(dir, "art")).length;
+  const before = count();
+  const same = await Promise.all(Array.from({ length: 12 }, () => picture(url)));
+  assert.equal(new Set(same.map((p) => sha256(p.data))).size, 1);
+  assert.equal(count(), before + 1);
+  fs.rmSync(path.join(dir, "art", `${sha256(same[0].data)}.png`));
+  assert.equal(sha256((await picture(url)).data), sha256(same[0].data));
 });
 
 test("problem reports need the ticket owner's signature", async () => {

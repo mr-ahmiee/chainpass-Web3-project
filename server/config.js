@@ -15,6 +15,8 @@ function loadConfig(env = process.env) {
   const deployment = JSON.parse(fs.readFileSync(file))[chainId];
   if (!deployment?.tickets) throw new Error(`ChainPass is not deployed on ${NETWORKS[chainId].name}. Run the deploy script first.`);
   const sepoliaUrl = chainId === 11155111 ? env.SEPOLIA_RPC_URL : undefined;
+  const port = Number(env.PORT || 4000);
+  const publicUrl = (env.PUBLIC_URL || `http://localhost:${port}`).replace(/\/$/, "");
   return {
     chainId,
     isLocal: chainId === 31337,
@@ -23,10 +25,14 @@ function loadConfig(env = process.env) {
     contract: deployment.tickets,
     deployBlock: deployment.block,
     abi: JSON.parse(fs.readFileSync(path.join(CONTRACTS, "ChainPassTickets.json"))).abi,
-    port: Number(env.PORT || 4000),
+    port,
+    // Where wallets and marketplaces reach this server
+    publicUrl,
     secureCookies: env.SECURE_COOKIES === "true",
     // One database per deployment, so data never mixes between contracts
     database: env.DATABASE || path.join(__dirname, "data", `${chainId}-${deployment.tickets.slice(2, 10).toLowerCase()}.sqlite`),
+    artFolder: env.ART_DIR || path.join(__dirname, "data", "art"),
+    pinataJwt: env.PINATA_JWT || null,
     website: env.WEBSITE_DIR || path.join(__dirname, "..", "frontend", "build"),
     fixedPkrRate: env.FIXED_PKR_RATE ? Number(env.FIXED_PKR_RATE) : null,
   };
