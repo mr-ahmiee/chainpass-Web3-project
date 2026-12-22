@@ -523,6 +523,19 @@
     },
     {
       "inputs": [],
+      "name": "MAX_PER_PURCHASE",
+      "outputs": [
+        {
+          "internalType": "uint256",
+          "name": "",
+          "type": "uint256"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [],
       "name": "MAX_ROYALTY_BPS",
       "outputs": [
         {
@@ -1756,13 +1769,18 @@
           "internalType": "uint256",
           "name": "tier",
           "type": "uint256"
+        },
+        {
+          "internalType": "uint256",
+          "name": "quantity",
+          "type": "uint256"
         }
       ],
-      "name": "purchaseTier",
+      "name": "purchaseTickets",
       "outputs": [
         {
           "internalType": "uint256",
-          "name": "ticketId",
+          "name": "firstTicketId",
           "type": "uint256"
         }
       ],
@@ -1779,6 +1797,11 @@
         {
           "internalType": "uint256",
           "name": "tier",
+          "type": "uint256"
+        },
+        {
+          "internalType": "uint256",
+          "name": "quantity",
           "type": "uint256"
         },
         {
@@ -1814,11 +1837,11 @@
           "type": "tuple"
         }
       ],
-      "name": "purchaseTierWithPermit",
+      "name": "purchaseTicketsWithPermit",
       "outputs": [
         {
           "internalType": "uint256",
-          "name": "ticketId",
+          "name": "firstTicketId",
           "type": "uint256"
         }
       ],
