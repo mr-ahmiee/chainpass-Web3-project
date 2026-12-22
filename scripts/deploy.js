@@ -46,7 +46,7 @@ async function main() {
   await (await c.grantRole(await c.EVENT_MANAGER_ROLE(), operator)).wait();
   await (await c.grantRole(await c.SETTLER_ROLE(), operator)).wait();
   // Where wallets find ticket names and pictures. Without it, tokenURI is empty and wallets show a blank NFT.
-  const publicUrl = (process.env.PUBLIC_URL || (chainId === 31337 ? "http://localhost:4000" : "")).replace(/\/$/, "");
+  const publicUrl = (chainId === 31337 ? process.env.LOCAL_PUBLIC_URL || "http://localhost:4000" : process.env.PUBLIC_URL || "").replace(/\/$/, "");
   if (publicUrl) {
     await (await c.setBaseURI(`${publicUrl}/api/tickets/`)).wait();
     console.log(`Ticket metadata: ${publicUrl}/api/tickets/<ticket ID>`);

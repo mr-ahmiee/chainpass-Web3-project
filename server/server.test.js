@@ -128,7 +128,7 @@ before(async () => {
     await postgres.start();
     await postgres.createDatabase("chainpass");
   }
-  config = { ...loadConfig({ DATABASE_URL: POSTGRES ? "postgres://test:test@127.0.0.1:5439/chainpass" : "", MAX_ATTEMPTS: "1000", ADMIN_EMAIL: "Admin@ChainPass.test", ADMIN_PASSWORD_HASH: await hashPassword(ADMIN.password), DEPLOYMENTS_FILE: env.DEPLOYMENTS_FILE, RPC_URL: await startProxy(), DATABASE: path.join(dir, "test.sqlite"), ART_DIR: path.join(dir, "art"), PUBLIC_URL: "https://chainpass.test/", FIXED_PKR_RATE: "280" }), trustProxy: true };
+  config = { ...loadConfig({ DATABASE_URL: POSTGRES ? "postgres://test:test@127.0.0.1:5439/chainpass" : "", MAX_ATTEMPTS: "1000", ADMIN_EMAIL: "Admin@ChainPass.test", ADMIN_PASSWORD_HASH: await hashPassword(ADMIN.password), DEPLOYMENTS_FILE: env.DEPLOYMENTS_FILE, RPC_URL: await startProxy(), DATABASE: path.join(dir, "test.sqlite"), ART_DIR: path.join(dir, "art"), LOCAL_PUBLIC_URL: "https://chainpass.test/", FIXED_PKR_RATE: "280" }), trustProxy: true };
   // Hardhat's public test phrase
   const wallet = (i) => ethers.Wallet.fromMnemonic("test test test test test test test test test test test junk", `m/44'/60'/0'/0/${i}`).connect(provider);
   wallets = { admin: wallet(0), organizer: wallet(1), ahmed: wallet(2), sami: wallet(3), stranger: wallet(4) };

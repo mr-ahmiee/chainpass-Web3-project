@@ -29,7 +29,7 @@ function loadConfig(env = process.env) {
 
   const port = Number(env.PORT || 4000);
   const hostedUrl = env.VERCEL_PROJECT_PRODUCTION_URL && `https://${env.VERCEL_PROJECT_PRODUCTION_URL}`;
-  if (hosted && !env.PUBLIC_URL && !hostedUrl) throw new Error("Set PUBLIC_URL to the https address of this website.");
+  if (hosted && !isLocal && !env.PUBLIC_URL && !hostedUrl) throw new Error("Set PUBLIC_URL to the https address of this website.");
   return {
     chainId,
     isLocal,
@@ -40,8 +40,8 @@ function loadConfig(env = process.env) {
     deployBlock: deployment.block,
     abi,
     port,
-    // Where wallets and marketplaces reach this server
-    publicUrl: (env.PUBLIC_URL || hostedUrl || `http://localhost:${port}`).replace(/\/$/, ""),
+    // Where wallets and marketplaces reach this server. PUBLIC_URL in .env is the online site, so the local chain ignores it.
+    publicUrl: ((isLocal ? env.LOCAL_PUBLIC_URL : env.PUBLIC_URL) || hostedUrl || `http://localhost:${port}`).replace(/\/$/, ""),
     secureCookies: hosted || env.SECURE_COOKIES === "true",
     // Vercel replaces x-real-ip with the visitor's real address. Elsewhere anyone could fake that header.
     trustProxy: hosted,

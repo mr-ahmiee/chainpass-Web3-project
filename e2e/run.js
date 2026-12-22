@@ -62,7 +62,7 @@ async function waitFor(url, options) {
   start(["node_modules/hardhat/internal/cli/bootstrap.js", "node", "--port", "8546"]);
   await waitFor(RPC, chainId);
   run("npx hardhat run scripts/deploy.js --network localhost", {
-    env: { LOCAL_RPC_URL: RPC, DEPLOYMENTS_FILE: DEPLOYMENTS, PUBLIC_URL: "http://localhost:8090" },
+    env: { LOCAL_RPC_URL: RPC, DEPLOYMENTS_FILE: DEPLOYMENTS, LOCAL_PUBLIC_URL: "http://localhost:8090" },
   });
   const { tickets, token } = JSON.parse(fs.readFileSync(DEPLOYMENTS))[31337];
   const build = {
@@ -90,7 +90,7 @@ async function waitFor(url, options) {
     DEPLOYMENTS_FILE: DEPLOYMENTS,
     DATABASE: path.join(OUTPUT, "server.sqlite"),
     WEBSITE_DIR: BUILD,
-    PUBLIC_URL: "http://localhost:8090",
+    LOCAL_PUBLIC_URL: "http://localhost:8090",
     ART_DIR: path.join(OUTPUT, "art"),
     PINATA_JWT: "",
     FIXED_PKR_RATE: "280",
