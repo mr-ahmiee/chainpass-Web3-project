@@ -19,7 +19,9 @@
     "wallets:create": "node scripts/create-wallets.js",
     "hosting:settings": "node scripts/hosting-settings.js",
     "check:online": "node scripts/check-online.js",
-    "fund": "node scripts/fund.js"
+    "fund": "node scripts/fund.js",
+    "hosting:push": "node scripts/push-settings.js",
+    "smoke": "node scripts/smoke-test.js"
   },
   "repository": {
     "type": "git",
