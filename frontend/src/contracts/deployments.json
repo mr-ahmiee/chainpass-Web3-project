@@ -1,21 +1,21 @@
 {
   "31337": {
     "network": "Hardhat Local",
-    "tickets": "0x3Aa5ebB10DC797CAC828524e59A333d0A371443c",
-    "token": "0x68B1D87F95878fE05B998F19b66F4baba5De1aed",
+    "tickets": "0xc5a5C42992dECbae36851359345FE25997F5C42d",
+    "token": "0x09635F643e140090A9A8Dcd712eD6285858ceBef",
     "transactions": {
-      "tickets": "0x6ceb270795a3c9680b069efee391ea72ac9b143fc659adf38f5b037fdb5c5996",
-      "token": "0xdca160bb8aa1a42d74267769f00feee006b28ef47c880ada5b2a435ab4e88713"
+      "tickets": "0x5536abe6918755d0e8c2e47b6249428372c1b7e4a55556b706c502af6ec835b8",
+      "token": "0x56d8a0cd3f204c0b083c215c9ceb3bd34fd83ff081ed5ffb7ac148f4fa29dd12"
     },
     "constructorArguments": {
       "MockUSDT": [],
       "ChainPassTickets": [
-        "0x68B1D87F95878fE05B998F19b66F4baba5De1aed",
+        "0x09635F643e140090A9A8Dcd712eD6285858ceBef",
         "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
         600
       ]
     },
-    "block": 19,
-    "deployedAt": "2026-12-22T15:22:53.592Z"
+    "block": 28,
+    "deployedAt": "2026-12-22T16:38:49.398Z"
   }
 }
