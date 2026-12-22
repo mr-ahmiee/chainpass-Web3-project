@@ -12,9 +12,9 @@ import { clock } from "../lib/chain";
 import { parseUsdt } from "../lib/money";
 
 const SAMPLES = [
-  { id: 1, name: "Campus Music Night", venue: "University Auditorium", price: "10" },
-  { id: 2, name: "Student Startup Expo", venue: "Exhibition Hall", price: "5" },
-  { id: 3, name: "Inter-College Cricket Final", venue: "Sports Ground", price: "8" },
+  { id: 1, name: "Campus Music Night", venue: "University Auditorium", price: "10", image: "/samples/music.jpg" },
+  { id: 2, name: "Student Startup Expo", venue: "Exhibition Hall", price: "5", image: "/samples/expo.jpg" },
+  { id: 3, name: "Inter-College Cricket Final", venue: "Sports Ground", price: "8", image: "/samples/cricket.jpg" },
 ].map((event) => ({ ...event, price: parseUsdt(event.price), startsAt: 0 }));
 
 const STEPS = [

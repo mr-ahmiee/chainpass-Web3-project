@@ -53,7 +53,7 @@ function Rings({ id }) {
 
 /** Artwork of an event: the organizer's poster, or the theme drawn by the server */
 export const EventArt = ({ event, ...props }) => (
-  <Picture src={event.ref && `/api/artwork/${event.ref}`} alt="" fallback={<Rings id={event.id} />} {...props} />
+  <Picture src={event.image || (event.ref && `/api/artwork/${event.ref}`)} alt="" fallback={<Rings id={event.id} />} {...props} />
 );
 
 /** A ticket in plain HTML, so its owner still sees what it is when the picture cannot be loaded */
