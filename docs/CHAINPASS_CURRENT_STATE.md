@@ -10,8 +10,8 @@ Tested on local blockchains with mock USDT. See the [test results](CHAINPASS_TES
 
 | Person | Can |
 | --- | --- |
-| Customer | Browse, buy in one transaction, see PKR estimates, resell within limits, buy resale tickets, show an entry QR, report a problem, collect refunds |
-| Organizer | Sign up without a wallet, request events, prove the payout address, follow sales, resales, entries and escrow |
+| Customer | Collect tickets with their own artwork, browse, choose General, VIP or Platinum, buy in one transaction, see PKR estimates, resell within limits, buy resale tickets, show an entry QR, report a problem, collect refunds |
+| Organizer | Sign up without a wallet, design ticket artwork, request events, prove the payout address, follow sales, resales, entries and escrow |
 | Admin | Approve or reject events, manage gate staff, mark completed, pause or resolve, settle, cancel, send refunds, see scan records |
 | Gate staff | Sign in with a code, scan by camera or photo with no transaction |
 
@@ -26,7 +26,7 @@ Tested on local blockchains with mock USDT. See the [test results](CHAINPASS_TES
 
 ## What is needed next
 
-1. Try the whole flow with real MetaMask and a phone camera.
+1. Try the whole flow with real MetaMask and a phone camera, including [ticket pictures](METAMASK_DISPLAY_GUIDE.md).
 2. Sepolia needs a deployer wallet with test ETH. A team member must use a faucet.
-3. The server needs a host with a permanent disk.
+3. The server needs a host with a permanent disk and a public https address. Wallets read ticket pictures from it.
 4. Etherscan verification needs a free API key.

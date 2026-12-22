@@ -7,14 +7,18 @@ Run on 22 December 2026, Windows 10, Node 26, on local blockchains. Hardhat warn
 | Original contract tests (`Event.js`, `EventSecurity.js`), files unchanged | `npm test` | 64 of 64 passed |
 | Earlier ChainPass contract tests (`ChainPass.js`), one regression test added | `npm test` | 21 of 21 passed |
 | USDT escrow contract tests (`ChainPassTickets.js`) | `npm test` | 28 of 28 passed |
-| Server tests | `npm run test:server` | 15 of 15 passed |
+| Ticket type and token URI tests (`TicketTiers.js`) | `npm test` | 7 of 7 passed |
+| Server tests | `npm run test:server` | 22 of 22 passed |
 | Browser flow | `npm run test:browser` | 55 of 55 passed |
-| Page layout, 14 pages at 1280, 768 and 360 px | `npm run test:browser` | 42 of 42 passed |
+| Browser artwork tests | `npm run test:browser` | 21 of 21 passed |
+| Page layout, 16 pages at 1280, 768 and 360 px | `npm run test:browser` | 48 of 48 passed |
 | Website production build, warnings as errors | Part of the browser tests | Passed |
 
 The first two rows test the earlier ETH contracts, which ChainPass no longer deploys. They stay so that fixes C1 to C8 remain checked.
 
-**Not tested:** real MetaMask with this version, a physical phone camera, Sepolia deployment, Vercel, and any hosted server.
+**Not tested:** real MetaMask with this version, a physical phone camera, Sepolia deployment, Vercel, a real IPFS provider, and any hosted server.
+
+Artwork and metadata have their own page: [NFT visual test results](NFT_VISUAL_TEST_RESULTS.md).
 
 ## Required scenarios
 
@@ -47,6 +51,7 @@ They use real Chrome, contracts and server. MetaMask is replaced by a stand-in w
 
 ## Problems the tests found, now fixed
 
+- An image that was too large broke the connection instead of showing a message.
 - Adding gate staff to a newly approved event failed for up to three seconds.
 - A newly approved event appeared without its name at first.
 - An organizer who opened a new event's report directly could see "Event not found".

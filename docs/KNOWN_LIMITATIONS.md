@@ -22,6 +22,14 @@ No legal review has been done. Holding customer money, stablecoins, PKR payments
 - Attempt limits are kept in memory, per server process. Behind a proxy, all visitors would share one address and one limit until the server is set up to read the proxy's header.
 - Use HTTPS and `SECURE_COOKIES=true` anywhere except your own computer.
 
+## Ticket artwork
+
+- Display in real MetaMask and storage with a real IPFS provider are untested.
+- Metadata text always comes from the ChainPass server, even when pictures are on IPFS. See [storage setup](NFT_STORAGE_SETUP.md).
+- Wallets may keep an old picture or status. The contract does not announce metadata changes.
+- ChainPass relies on the organizer's word and the admin's review for image rights.
+- Platinum tickets need VIP tickets in the same event, and there are at most three types.
+
 ## At the gate
 
 - Staff need a working connection. There is no offline check-in.

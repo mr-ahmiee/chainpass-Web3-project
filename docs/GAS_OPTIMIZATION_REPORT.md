@@ -25,22 +25,25 @@ Platform transactions: create, complete, cancel and settle, one each per event, 
 
 | Action | Local | Sepolia estimate |
 | --- | --- | --- |
-| Buy with permit | 150,121 | 272,359 |
-| Buy with an existing limit | 121,748 | 249,767 |
+| Buy with permit | 152,839 | 275,114 |
+| Buy with an existing limit | 124,451 | 252,502 |
 | Set a spending limit | 45,983 | 128,993 |
-| First ticket of an event, with permit | 201,421 | Not estimated |
-| Buy on resale with permit (first resale of the event) | 209,726 | 763,276 |
-| Remove a listing | 48,216 | 131,336 |
-| Create event | 146,758 | Not estimated |
-| Mark completed | 38,559 | Not estimated |
-| Settle event | 125,382 | Not estimated |
-| Cancel event | 37,713 | Not estimated |
-| Refund one ticket | 95,799 | Not estimated |
-| Refund ten tickets together | 226,337 | Not estimated |
+| First ticket of an event, with permit | 204,139 | Not estimated |
+| Buy on resale with permit (first resale of the event) | 212,833 | 766,865 |
+| Remove a listing | 48,357 | 131,477 |
+| Create event, General only | 146,976 | Not estimated |
+| Create event with VIP and Platinum | 201,533 | Not estimated |
+| Mark completed | 38,799 | Not estimated |
+| Settle event | 135,650 | Not estimated |
+| Cancel event | 37,866 | Not estimated |
+| Refund one ticket | 98,461 | Not estimated |
+| Refund ten tickets together | 234,057 | Not estimated |
 | Deploy MockUSDT | 1,118,497 | Not estimated |
-| Deploy ChainPassTickets | 5,098,103 | Not estimated |
+| Deploy ChainPassTickets | 5,413,805 | Not estimated |
 
 Sepolia charges much more for writing new storage than the local chain does. If a production network adopts the same pricing, use the Sepolia column. The resale cost is highest for the first resale of each event, which writes most of the new records.
+
+Ticket types added about 2% to a purchase. Drawing pictures and showing the QR use no gas. Ticket types also made the contract larger, so it is now compiled with a lower optimizer setting (50 instead of 1000) to stay under the size limit: 24,133 of 24,576 bytes. There is little room for more features in this contract.
 
 ## What reduced gas
 
@@ -48,11 +51,11 @@ Sepolia charges much more for writing new storage than the local chain does. If 
 - **Resale:** four transactions before (list, request, approve, pay) plus a withdrawal by the seller. Now one, sent by the buyer.
 - **Buying:** permit and purchase share one transaction.
 - **Events:** one contract holds all events. The earlier design deployed a contract per event, about 31 million gas each on Sepolia.
-- **Refunds:** ten together use about 22,600 gas each instead of 95,800.
+- **Refunds:** ten together use about 23,400 gas each instead of 98,500.
 
 ## Cost on possible production networks
 
-Local gas multiplied by the gas price and coin price at one moment on 22 December 2026. Prices move, so measure again before choosing.
+Local gas multiplied by the gas price and coin price at one moment on 22 December 2026. It uses the gas figures from before ticket types were added, which are 2 to 3% lower for customers and 8% lower for settlement. Prices move, so measure again before choosing.
 
 | | Ethereum | BNB Smart Chain | Polygon | Arbitrum |
 | --- | --- | --- | --- | --- |

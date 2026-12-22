@@ -15,6 +15,10 @@ npm run server                           # 3: ChainPass server
 cd frontend && npm install && npm start  # 4: website at http://localhost:3000
 ```
 
+Run `npm run seed:demo` in another terminal to add DEMO events.
+
+![ChainPass events with DEMO artwork](docs/images/demo-events.jpg)
+
 See [docs/CHAINPASS_RUNBOOK.md](docs/CHAINPASS_RUNBOOK.md) for wallet setup, a demo script and Sepolia.
 
 ## Tests
@@ -32,6 +36,10 @@ npm run gas           # gas measurements
 - [Payment architecture](docs/CHAINPASS_PAYMENT_ARCHITECTURE.md)
 - [Escrow accounting and refunds](docs/ESCROW_ACCOUNTING_AND_REFUNDS.md)
 - [QR verification design](docs/QR_VERIFICATION_DESIGN.md)
+- [NFT artwork and metadata](docs/NFT_ARTWORK_AND_METADATA.md)
+- [NFT storage setup](docs/NFT_STORAGE_SETUP.md)
+- [Showing tickets in MetaMask](docs/METAMASK_DISPLAY_GUIDE.md)
+- [NFT visual test results](docs/NFT_VISUAL_TEST_RESULTS.md)
 - [Gas report](docs/GAS_OPTIMIZATION_REPORT.md)
 - [USDT and PKR plan](docs/USDT_AND_PKR_PAYMENT_PLAN.md)
 - [Test results](docs/CHAINPASS_TEST_RESULTS.md)
