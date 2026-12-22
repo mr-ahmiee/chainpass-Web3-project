@@ -53,7 +53,8 @@ function loadConfig(env = process.env) {
     fixedPkrRate: env.FIXED_PKR_RATE ? Number(env.FIXED_PKR_RATE) : null,
     admin: env.ADMIN_EMAIL && env.ADMIN_PASSWORD_HASH ? { email: env.ADMIN_EMAIL.trim().toLowerCase(), passwordHash: env.ADMIN_PASSWORD_HASH } : null,
     // Sends the admin's transactions. Never leaves the server.
-    operatorKey: env.OPERATOR_PRIVATE_KEY || (isLocal ? LOCAL_OPERATOR : null),
+    // The local chain only knows its own account, also when .env holds the Sepolia key.
+    operatorKey: isLocal ? LOCAL_OPERATOR : env.OPERATOR_PRIVATE_KEY || null,
     maxAttempts: Number(env.MAX_ATTEMPTS || 100),
   };
 }

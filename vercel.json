@@ -4,6 +4,9 @@
   "installCommand": "npm ci --omit=dev --ignore-scripts && npm ci --prefix frontend",
   "buildCommand": "npm run build --prefix frontend",
   "outputDirectory": "frontend/build",
+  "regions": [
+    "fra1"
+  ],
   "functions": {
     "api/index.js": {
       "maxDuration": 60,
