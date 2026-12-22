@@ -47,7 +47,10 @@ const api = async (path, status = 200) => {
     return `${balance.toFixed(4)} test ETH`;
   });
   await check("a sold ticket has public metadata and a picture", async () => {
-    const id = (await contract.queryFilter(contract.filters.TicketPurchased(), -5000).catch(() => [])).pop()?.args.ticketId;
+    // The newest sold ticket that was not refunded
+    const ids = (await api("/activity")).trades.map((t) => t.ticketId);
+    let id = null;
+    for (const next of ids) if (!id && (await contract.ownerOf(next).then(() => true, () => false))) id = next;
     if (!id) return "no recent sale to check yet";
     const uri = await contract.tokenURI(id);
     expect(uri.startsWith(`${site}/`), `tokenURI is "${uri}". Set PUBLIC_URL in .env and run scripts/set-public-url.js`);
