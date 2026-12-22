@@ -41,3 +41,21 @@ Deployed on 22 December 2026. Test network only: nothing here has real value.
 Checked: three NFTs from one purchase belong to the buyer, each with its own serial and picture; payment went into escrow; `tokenURI` points to the website; resale moved the NFT and paid the seller 11.16 mUSDT; a cancelled event refunded 25 mUSDT and removed the NFT; settlement paid the organizer 29.1 and the platform 1.74 mUSDT and left nothing in escrow.
 
 Transactions on Sepolia use more gas than on the local chain. Buying three tickets used 976,284 gas, against 263,024 locally.
+
+## Entry test on the public website
+
+23 December 2026, event 3, "System Check: Entry (DEMO)". The event was approved and the gate staff added on the online admin page. Two temporary wallets signed the codes, and a script sent them to the scanner's server. No camera was used.
+
+| Scan | Result |
+| --- | --- |
+| Before check-in opened | INVALID |
+| First owner, after reselling the ticket | INVALID, not the current owner |
+| Expired code | INVALID, expired |
+| New owner | **VALID** |
+| The same code again | **ALREADY USED** |
+| A fresh code for the same ticket | **ALREADY USED** |
+| Another ticket | VALID |
+
+The guest's wallet sent no transaction for entry. The organizer's report showed 2 check-ins.
+
+[Purchase of two tickets](https://sepolia.etherscan.io/tx/0x9972d9a06dd5f61cae2e19fc2f860991c85a9ead466339ec328fb3db6d36b904), [resale](https://sepolia.etherscan.io/tx/0xcad298d6b648cc732be9a8ef48e436a8d7b57b581fbd5e7d93db6a69939d0c2d).
