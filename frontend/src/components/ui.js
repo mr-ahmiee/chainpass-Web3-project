@@ -136,7 +136,7 @@ export function Availability({ left, supply, large }) {
   }, [left, share]);
   const name = share > 0.4 ? "good" : share > 0.2 ? "low" : "last";
   const level = LEVELS[name];
-  const sold = left ? Math.min(99, Math.floor((1 - share) * 100)) : 100;
+  const sold = left ? Math.min(99, Math.floor(((supply - left) * 100) / supply)) : 100;
   return (
     <Box data-left={left} data-level={left ? name : "none"}>
       <Flex justify="space-between" align="baseline" mb={1.5} fontSize="sm">

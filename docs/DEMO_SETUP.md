@@ -2,7 +2,7 @@
 
 Do this once, a day or more before the presentation. Everything here uses test money only. Run commands in the `nft-ticketing` folder on the laptop that has the project.
 
-**Status:** steps 1 to 8 have not been done yet. The code was tested locally against a stand-in for Vercel with a real PostgreSQL database.
+**Status:** steps 1 to 8 were done on 22 and 23 December 2026. The site is https://chainpass-demo.vercel.app, and the addresses are in [SEPOLIA_DEPLOYMENT.md](SEPOLIA_DEPLOYMENT.md). Step 9 is still to be done. Use the other steps to set it up again.
 
 ## 1. Create the wallets
 
@@ -46,14 +46,12 @@ Accept a new project and the current folder.
 ## 6. Add the database and settings
 
 1. On vercel.com, open the project > **Storage** > create a **Neon** Postgres database on the free plan and connect it to the project for all environments. This adds `DATABASE_URL` by itself.
-2. Write the other settings to a file:
+2. Add `CHAIN_ID=11155111`, `REACT_APP_CHAIN_ID=11155111` and `NODEJS_HELPERS=0` in **Settings > Environment Variables**.
+3. Send the private settings from `.env` to the project. Nothing is printed:
 
 ```sh
-npm run hosting:settings
+npm run hosting:push
 ```
-
-3. In the project's **Settings > Environment Variables**, import the file `.env.hosting`. Mark the key and the password hash as sensitive if asked.
-4. Delete `.env.hosting` from the laptop.
 
 ## 7. Deploy the website
 
@@ -99,6 +97,7 @@ npm run seed:online
 
 ## Changing something later
 
+- On the free plan, Vercel only accepts commits whose author is the owner of the Vercel account. This project's Git is set up that way on the team laptop.
 - Website or server code: `npx vercel --prod`.
 - A setting in Vercel: change it, then deploy again. Old deployments keep old settings.
 - Contract: deploy it again, make a new database, then repeat steps 6 to 8. One database belongs to one contract.

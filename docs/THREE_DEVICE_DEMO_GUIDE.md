@@ -41,4 +41,4 @@ In the local test with three phone-sized browsers, each step took between 1 and 
 - The admin's phone is signed in. The session lasts 8 hours.
 - The camera is allowed for the gate page. **Use a photo instead** is the backup.
 
-**Not tested yet:** real phones, the real MetaMask app and Sepolia. Do a full rehearsal before the presentation.
+**Not tested yet:** real phones and the real MetaMask app. Do a full rehearsal before the presentation.

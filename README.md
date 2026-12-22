@@ -36,6 +36,7 @@ npm run gas           # gas measurements
 - [Payment architecture](docs/CHAINPASS_PAYMENT_ARCHITECTURE.md)
 - [Escrow accounting and refunds](docs/ESCROW_ACCOUNTING_AND_REFUNDS.md)
 - [QR verification design](docs/QR_VERIFICATION_DESIGN.md)
+- **Live demo:** https://chainpass-demo.vercel.app, with its [Sepolia contracts and transactions](docs/SEPOLIA_DEPLOYMENT.md)
 - **Three-phone demo:** [setup](docs/DEMO_SETUP.md), [guide](docs/THREE_DEVICE_DEMO_GUIDE.md), [live script](docs/PROFESSOR_LIVE_DEMO_SCRIPT.md), [hosting](docs/DEMO_HOSTING_ARCHITECTURE.md)
 - [Admin security](docs/ADMIN_SECURITY.md)
 - [Web3 gaming requirement](docs/WEB3_GAMING_GAP.md)

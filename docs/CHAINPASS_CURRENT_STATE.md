@@ -20,12 +20,11 @@ Tested on local blockchains with mock USDT. See the [test results](CHAINPASS_TES
 | Network | Status |
 | --- | --- |
 | Hardhat Local (31337) | Deployed; addresses in `frontend/src/contracts/deployments.json` |
-| Sepolia (11155111) | **Not deployed** |
-| Website, server and database (Vercel and Neon) | Prepared and tested locally, **not deployed** |
+| Sepolia (11155111) | Deployed; see [addresses and transactions](SEPOLIA_DEPLOYMENT.md) |
+| Website, server and database (Vercel and Neon) | Online at https://chainpass-demo.vercel.app |
 | Any mainnet | Blocked in the deploy script, the token, the website and the server |
 
 ## What is needed next
 
-1. A team member follows [DEMO_SETUP.md](DEMO_SETUP.md): faucet, Vercel account, database and deployment.
-2. A full rehearsal on three real phones with the real MetaMask app.
-3. The professor's answer about the [gaming requirement](WEB3_GAMING_GAP.md).
+1. A full rehearsal on three real phones with the real MetaMask app.
+2. The professor's answer about the [gaming requirement](WEB3_GAMING_GAP.md).

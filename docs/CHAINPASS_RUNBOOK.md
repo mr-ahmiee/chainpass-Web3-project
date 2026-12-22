@@ -65,6 +65,6 @@ They use their own blockchains and databases and do not touch your local ones.
 
 ## Sepolia and hosting
 
-Not done yet. Follow [DEMO_SETUP.md](DEMO_SETUP.md). For the live presentation, use the [demo script](PROFESSOR_LIVE_DEMO_SCRIPT.md).
+Done: see [SEPOLIA_DEPLOYMENT.md](SEPOLIA_DEPLOYMENT.md). To repeat or change it, follow [DEMO_SETUP.md](DEMO_SETUP.md). For the live presentation, use the [demo script](PROFESSOR_LIVE_DEMO_SCRIPT.md).
 
 Etherscan verification is optional: put a free Etherscan API key in `.env`, then run `npm run verify:sepolia`.

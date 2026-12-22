@@ -19,7 +19,7 @@ Run on 22 December 2026, Windows 10, Node 26, on local blockchains. Hardhat warn
 
 The first two rows test the earlier ETH contracts, which ChainPass no longer deploys. They stay so that fixes C1 to C8 remain checked.
 
-**Not tested:** the real MetaMask app with this version, real phones and their cameras, Sepolia transactions, Vercel and Neon themselves, a real IPFS provider, and the setup scripts that need Sepolia.
+**Not tested:** the real MetaMask app with this version, real phones and their cameras, and a real IPFS provider. The public site was tested with script-controlled wallets: see [Sepolia deployment](SEPOLIA_DEPLOYMENT.md).
 
 Artwork and metadata have their own page: [NFT visual test results](NFT_VISUAL_TEST_RESULTS.md).
 
