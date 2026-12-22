@@ -119,7 +119,7 @@ before(async () => {
   provider = new ethers.providers.StaticJsonRpcProvider(NODE_URL, 31337);
   provider.pollingInterval = 50;
   for (let i = 0; i < 80 && !(await provider.getBlockNumber().then(() => true, () => false)); i++) await new Promise((r) => setTimeout(r, 250));
-  const env = { ...process.env, LOCAL_RPC_URL: NODE_URL, DEPLOYMENTS_FILE: path.join(dir, "deployments.json") };
+  const env = { ...process.env, LOCAL_RPC_URL: NODE_URL, DEPLOYMENTS_FILE: path.join(dir, "deployments.json"), PLATFORM_FEE_BPS: "500", RESALE_FEE_BPS: "200" };
   execFileSync(process.execPath, [HARDHAT, "run", "scripts/deploy.js", "--network", "localhost"], { cwd: ROOT, env, stdio: "ignore" });
   if (POSTGRES) {
     const { default: Embedded } = await import("embedded-postgres");
@@ -178,7 +178,7 @@ test("payout address needs a signature from that address", async () => {
 test("bad event requests are refused", async () => {
   const org = await organizerClient("bad");
   for (const o of [{ name: "" }, { price: "0" }, { price: "1.5" }, { price: 10 }, { supply: 0 }, { payout: "0x12" }, { imageURI: "javascript:alert(1)" }, { startsAt: 1 }, { royaltyBps: 9000 }, { minResalePrice: "99000000" },
-    { theme: "constructor" }, { theme: undefined }, { poster: "ab" }, { poster: "a".repeat(64) }, { timeZone: "Mars/Base" }, { tiers: [{ price: "0", supply: 1 }] }, { tiers: [{}, {}, {}] }, { tiers: [{ price: "1", supply: 999999 }] }])
+    { theme: "constructor" }, { category: "Nonsense" }, { theme: undefined }, { poster: "ab" }, { poster: "a".repeat(64) }, { timeZone: "Mars/Base" }, { tiers: [{ price: "0", supply: 1 }] }, { tiers: [{}, {}, {}] }, { tiers: [{ price: "1", supply: 999999 }] }])
     assert.equal((await org.post("/organizer/requests", await requestBody(o))).status, 400, JSON.stringify(o));
 });
 
@@ -215,6 +215,58 @@ test("one administrator, with a password, a limit on guesses and no way to sign 
   assert.equal((await client().post("/admin/login", ADMIN, from("10.2.0.3"))).status, 429);
   const { body: log } = await (await adminClient()).get("/admin/audit");
   assert.ok(log.audit.some((x) => x.action === "failed sign-in"));
+});
+
+test("the admin changes the receiving wallet with the password, and organizers need no wallet", async () => {
+  const org = await organizerClient("no-wallet"), admin = await adminClient();
+  const { body: request } = await org.post("/organizer/requests", await requestBody({ payout: "", category: "Qawwali", theme: "mehfil" }));
+  assert.deepEqual([request.payout, request.paidByPlatform, request.details.category], [config.platform, true, "Qawwali"]);
+  // Nothing to confirm first, because the money comes to ChainPass
+  const approved = await admin.post(`/admin/requests/${request.id}/approve`, { disputeWindow: 600 });
+  await provider.waitForTransaction(approved.body.hash);
+  const id = +(await tickets.eventCount());
+  assert.equal((await tickets.getEvent(id)).payout, config.platform);
+
+  const from = { "x-real-ip": "10.4.0.1" };
+  const change = (o, c = admin) => c.post("/admin/platform-wallet", { address: wallets.stranger.address, password: ADMIN.password, ...o }, from);
+  assert.equal((await change({}, org)).status, 401);
+  assert.match((await change({ password: "wrong" })).body.error, /password is wrong/);
+  assert.equal((await change({ address: "0x1" })).status, 400);
+  assert.equal((await change({ address: ethers.constants.AddressZero })).status, 404, "refused by the contract");
+  const changed = await change();
+  await provider.waitForTransaction(changed.body.hash);
+  assert.equal((await admin.get("/admin")).body.platform.wallet, wallets.stranger.address);
+  assert.equal((await change()).status, 400);
+
+  await wait(tickets.connect(wallets.ahmed).purchaseTickets(id, 0, 2));
+  const act = async (url, body) => { const r = await admin.post(url, body); assert.equal(r.status, 200, r.body.error); if (r.body.hash) await provider.waitForTransaction(r.body.hash); };
+  const pay = (o) => admin.post(`/admin/events/${id}/organizer-payment`, { method: "Cash", note: "Paid at the office", ...o });
+  assert.match((await pay()).body.error, /Settle/);
+  await provider.send("evm_setNextBlockTimestamp", [Math.max(request.terms.endsAt, (await now()) + 1)]); await provider.send("evm_mine", []);
+  await act(`/admin/events/${id}/action`, { action: "complete" });
+  await provider.send("evm_increaseTime", [601]); await provider.send("evm_mine", []);
+  await act(`/admin/events/${id}/action`, { action: "settle" });
+  const before = await token.balanceOf(wallets.stranger.address);
+  assert.ok(BigInt((await admin.get("/admin")).body.platform.balance) >= 20000000n);
+  await act("/admin/platform-wallet/send", {});
+  assert.ok((await token.balanceOf(wallets.stranger.address)).sub(before).gte(usdt(20)));
+  assert.equal((await admin.post("/admin/platform-wallet/send")).status, 404, "nothing left to send");
+
+  assert.equal((await pay({ method: "Magic" })).status, 400);
+  assert.equal((await pay()).status, 200);
+  assert.equal((await pay()).status, 409);
+  await new Promise((r) => setTimeout(r, 3100));
+  await org.get("/organizer");
+  assert.equal((await org.get(`/organizer/events/${id}/report`)).body.organizerPayment.method, "Cash");
+  const own = await liveEvent(org, { openCheckIn: false });
+  assert.match((await admin.post(`/admin/events/${own.id}/organizer-payment`, { method: "Cash", note: "Paid at the office" })).body.error, /own wallet/);
+
+  await admin.post(`/admin/events/${id}/feature`, { featured: true });
+  await admin.post(`/admin/events/${id}/feature`, { featured: true });
+  assert.ok((await client().get("/events")).body.featured.includes(id));
+  await admin.post(`/admin/events/${id}/feature`, { featured: false });
+  assert.ok(!(await client().get("/events")).body.featured.includes(id));
+  assert.equal((await org.post(`/admin/events/${id}/feature`, { featured: true })).status, 401);
 });
 
 test("a new admin password ends older sessions, and secure cookies are marked", async () => {

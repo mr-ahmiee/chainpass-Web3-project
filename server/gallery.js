@@ -76,7 +76,7 @@ function ticketMetadata({ details, tier, ticketId, state, image, publicUrl }) {
     image,
     external_url: `${publicUrl}/tickets/${ticketId}`,
     attributes: [
-      ["Event", details.name], details.artist && ["Artist", details.artist], ["Venue", details.venue], details.city && ["City", details.city],
+      ["Event", details.name], details.category && ["Event Type", details.category], details.artist && ["Artist", details.artist], ["Venue", details.venue], details.city && ["City", details.city],
       ["Ticket Type", TIERS[tier]], ["Ticket Number", number], ["Serial", serialOf(ticketId)], ["Theme", THEMES[details.theme].label], ["Status", STATUS[state]],
     ].filter(Boolean).map(([trait_type, value]) => ({ trait_type, value }))
       .concat({ display_type: "date", trait_type: "Event Date", value: details.startsAt }),

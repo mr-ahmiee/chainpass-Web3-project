@@ -35,6 +35,9 @@ CREATE TABLE IF NOT EXISTS reports (id ID, event_id INT NOT NULL, ticket_id INT 
 CREATE TABLE IF NOT EXISTS posters (hash TEXT PRIMARY KEY, type TEXT NOT NULL, data BYTES NOT NULL, created_at INT NOT NULL);
 CREATE TABLE IF NOT EXISTS pictures (key TEXT PRIMARY KEY, file TEXT NOT NULL, type TEXT NOT NULL, cid TEXT);
 CREATE TABLE IF NOT EXISTS audit (id ID, actor TEXT NOT NULL, action TEXT NOT NULL, detail TEXT, tx_hash TEXT, event_id INT, at INT NOT NULL);
+-- Money handed to organizers who have no wallet, written down by the admin
+CREATE TABLE IF NOT EXISTS organizer_payments (event_id INT PRIMARY KEY, method TEXT NOT NULL, note TEXT NOT NULL, at INT NOT NULL);
+CREATE TABLE IF NOT EXISTS featured (event_id INT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 `;
 const schemaFor = (types) => SCHEMA.replace(/--.*$/gm, "").replace(/\b(ID|INT|BYTES)\b/g, (name) => types[name]);

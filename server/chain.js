@@ -20,6 +20,8 @@ const ENTRY_TYPES = { TicketEntry: ["eventId", "ticketId", "nonce", "expiry"].ma
 function createChain(config) {
   const provider = new ethers.providers.StaticJsonRpcProvider({ url: config.rpcUrl, timeout: 8000 }, config.chainId);
   const contract = new ethers.Contract(config.contract, config.abi, provider);
+  const platform = config.platform && new ethers.Contract(config.platform, config.platformAbi, provider);
+  const token = new ethers.Contract(config.token, ["function balanceOf(address) view returns (uint256)"], provider);
   const history = config.historyUrl && new ethers.providers.StaticJsonRpcProvider({ url: config.historyUrl, timeout: 8000 }, config.chainId);
   const domain = { name: "ChainPass", version: "2", chainId: config.chainId, verifyingContract: config.contract };
 
@@ -38,6 +40,13 @@ function createChain(config) {
   const tiers = new Map();
   let wallet = { at: 0, promise: null };
   let cache = { at: 0, promise: null };
+
+  // The library's own guess is a tip of 1.5 gwei, about thirty times more than the test network needs
+  const fees = async () => {
+    const { baseFeePerGas } = await provider.getBlock("latest");
+    const maxPriorityFeePerGas = ethers.utils.parseUnits("0.05", 9);
+    return { maxPriorityFeePerGas, maxFeePerGas: baseFeePerGas.mul(2).add(maxPriorityFeePerGas) };
+  };
 
   const chain = {
     provider,
@@ -146,13 +155,23 @@ function createChain(config) {
       }
       return wallet.promise;
     },
+    /** The platform's receiving contract: the wallet it passes money on to, and what is waiting there */
+    async platformWallet() {
+      if (!platform) return null;
+      const [wallet, balance] = await read(() => Promise.all([platform.wallet(), token.balanceOf(platform.address)]));
+      return { address: platform.address, wallet, balance: balance.toString() };
+    },
     /** Sends a transaction and returns its hash without waiting for it to be mined */
-    async act(name, args) {
+    async act(name, args, target = contract) {
       if (!operator) throw Object.assign(new Error("The platform wallet is not set up on this server."), { refusal: true });
-      const signed = contract.connect(operator);
+      const signed = target.connect(operator);
       // Asks the contract first, so a refusal costs nothing and comes with its reason
       await read(() => signed.callStatic[name](...args)).catch((error) => { throw Object.assign(error, { unsent: true }); });
-      return (await read(() => signed[name](...args))).hash;
+      return (await read(async () => signed[name](...args, await fees()))).hash;
+    },
+    actOnPlatform: (name, args) => {
+      if (!platform) throw Object.assign(new Error("The platform wallet contract is not deployed yet."), { refusal: true });
+      return chain.act(name, args, platform);
     },
 
     listingSigner: (listing, signature) => recover(() => ethers.utils.verifyTypedData(domain, LISTING_TYPES, listing, signature)),

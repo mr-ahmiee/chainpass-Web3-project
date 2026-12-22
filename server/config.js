@@ -5,6 +5,7 @@ const { isPasswordHash } = require("./auth");
 require("dotenv").config({ path: path.join(__dirname, "..", ".env") });
 
 const { abi } = require("../frontend/src/contracts/ChainPassTickets.json");
+const { abi: platformAbi } = require("../frontend/src/contracts/PlatformWallet.json");
 const NETWORKS = {
   31337: { name: "Hardhat Local", rpcUrl: "http://127.0.0.1:8545" },
   // The first one forgets logs after a few days. The second keeps them and is only asked for sales history.
@@ -37,8 +38,12 @@ function loadConfig(env = process.env) {
     rpcUrl: env.RPC_URL || (isLocal ? null : env.SEPOLIA_RPC_URL) || NETWORKS[chainId].rpcUrl,
     historyUrl: NETWORKS[chainId].historyUrl || null,
     contract: deployment.tickets,
+    token: deployment.token,
+    // Receives platform fees, and ticket money for organizers without a wallet
+    platform: deployment.platform || null,
     deployBlock: deployment.block,
     abi,
+    platformAbi,
     port,
     // Where wallets and marketplaces reach this server. PUBLIC_URL in .env is the online site, so the local chain ignores it.
     publicUrl: ((isLocal ? env.LOCAL_PUBLIC_URL : env.PUBLIC_URL) || hostedUrl || `http://localhost:${port}`).replace(/\/$/, ""),

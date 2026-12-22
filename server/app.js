@@ -48,6 +48,8 @@ const address = (value, name) => {
   return ethers.utils.getAddress(value);
 };
 
+const CATEGORIES = ["Concert", "Qawwali", "Festival", "University", "Sports", "Comedy", "Food", "Business"];
+
 /** What is written on the ticket and the event page */
 function readDescription(body) {
   check(typeof body.theme === "string" && Object.hasOwn(THEMES, body.theme), "Choose an artwork theme.");
@@ -62,8 +64,11 @@ function readDescription(body) {
   } catch (_) {
     fail(400, "The time zone is not known.");
   }
+  const category = body.category ?? "Concert";
+  check(CATEGORIES.includes(category), "Choose an event type.");
   return {
     name: text(body.name, "Title", 80),
+    category,
     artist: text(body.artist ?? "", "Artist", 80, 0),
     description: text(body.description ?? "", "Description", 2000, 0),
     venue: text(body.venue, "Venue", 200),
@@ -96,7 +101,8 @@ function readRequest(body) {
       checkInAt, endsAt, minResalePrice, maxResalePrice,
       royaltyBps: resale ? integer(body.royaltyBps, "Royalty", 0, 5000) : 0,
     },
-    payout: address(body.payout, "Payout address"),
+    // Empty when the organizer has no wallet and is paid by ChainPass directly
+    payout: body.payout ? address(body.payout, "Payout address") : null,
   };
 }
 
@@ -176,7 +182,7 @@ function createHandler(config, overrides = {}) {
   }
   const requestView = (row) => ({
     id: row.id, ref: row.ref, details: JSON.parse(row.details), detailsHash: row.details_hash, terms: JSON.parse(row.terms),
-    payout: row.payout, payoutProof: row.payout_proof, status: row.status, reason: row.reason, eventId: row.event_id, createdAt: row.created_at,
+    payout: row.payout, payoutProof: row.payout_proof, paidByPlatform: row.payout === config.platform, status: row.status, reason: row.reason, eventId: row.event_id, createdAt: row.created_at,
     approving: !row.event_id && (row.approving_at || 0) > seconds() - APPROVAL_TIME, txHash: row.tx_hash,
   });
   const requestRow = async (id, extra = "", ...args) =>
@@ -229,12 +235,13 @@ function createHandler(config, overrides = {}) {
   const entryCount = async (eventId) => (await db.get("SELECT COUNT(*) AS n FROM redemptions WHERE event_id = ?", eventId)).n;
 
   async function report(eventId) {
-    const [tickets, complete, redemptions] = await Promise.all([
-      chain.tickets(eventId), copyTrades(), db.all("SELECT ticket_id, at FROM redemptions WHERE event_id = ?", eventId)]);
+    const [tickets, complete, payment, redemptions] = await Promise.all([
+      chain.tickets(eventId), copyTrades(), db.get("SELECT method, note, at FROM organizer_payments WHERE event_id = ?", eventId), db.all("SELECT ticket_id, at FROM redemptions WHERE event_id = ?", eventId)]);
     const trades = (await db.all("SELECT * FROM trades WHERE event_id = ? ORDER BY block DESC, log_index DESC LIMIT 1000", eventId)).map(tradeView);
     const entries = new Map(redemptions.map((r) => [r.ticket_id, r.at]));
     return {
       checkedIn: entries.size,
+      organizerPayment: payment || null,
       tickets: tickets.map((t) => {
         const id = t.ticketId.toNumber();
         return { id, tier: t.tier, owner: ethers.constants.AddressZero === t.owner ? null : t.owner, checkedInAt: entries.get(id) || null };
@@ -253,7 +260,8 @@ function createHandler(config, overrides = {}) {
     "GET /api/events": async (req, { count }) => {
       await linkedEvents(Number(count) || 0);
       // Details stay as the exact text that was hashed, so the website can check them against the contract
-      return { events: await db.all("SELECT event_id AS id, details FROM requests WHERE event_id IS NOT NULL") };
+      const [described, featured] = await Promise.all([db.all("SELECT event_id AS id, details FROM requests WHERE event_id IS NOT NULL"), db.all("SELECT event_id FROM featured")]);
+      return { events: described, featured: featured.map((r) => r.event_id) };
     },
     // Latest purchases and resales. Everything here is already public on the blockchain.
     "GET /api/activity": async () => {
@@ -313,14 +321,15 @@ function createHandler(config, overrides = {}) {
     "POST /api/organizer/requests": async (req, _, body) => {
       const user = await organizer(req);
       check((await db.get("SELECT COUNT(*) AS n FROM requests WHERE organizer_id = ? AND status = 'pending'", user.id)).n < 20, "You have too many pending requests.");
-      const { details, terms, payout } = readRequest(body);
+      const { details, terms, ...wanted } = readRequest(body);
+      const payout = wanted.payout || config.platform || fail(400, "Payout address is required.");
       check(!details.poster || (await gallery.hasPoster(details.poster)), "Upload the poster again.");
       const ref = crypto.randomBytes(6).toString("hex");
       // The reference makes every hash unique, even for two events with the same description
       const json = JSON.stringify({ ref, ...details });
       const { id } = await db.get(
-        "INSERT INTO requests (organizer_id, ref, details, details_hash, terms, payout, created_at) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id",
-        user.id, ref, json, ethers.utils.id(json), JSON.stringify(terms), payout, seconds());
+        "INSERT INTO requests (organizer_id, ref, details, details_hash, terms, payout, payout_proof, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
+        user.id, ref, json, ethers.utils.id(json), JSON.stringify(terms), payout, payout === config.platform ? "No wallet needed. ChainPass pays the organizer directly." : null, seconds());
       return requestView(await requestRow(id));
     },
     "POST /api/organizer/posters": async (req, _, body) => {
@@ -381,17 +390,58 @@ function createHandler(config, overrides = {}) {
     "GET /api/admin": async (req) => {
       const email = await admin(req);
       await linkedEvents();
-      const [rows, reports, entries, operator] = await Promise.all([
+      const [rows, reports, entries, operator, platform] = await Promise.all([
         db.all("SELECT requests.*, users.username FROM requests JOIN users ON users.id = organizer_id ORDER BY requests.id DESC"),
         db.all("SELECT event_id, ticket_id, owner, message, at FROM reports ORDER BY id DESC LIMIT 200"),
-        entryCounts(), chain.operator()]);
+        entryCounts(), chain.operator(), chain.platformWallet()]);
       return {
-        email, operator,
+        email, operator, platform,
         requests: rows.map((r) => ({
           ...requestView(r), organizer: r.username, checkedIn: entries.get(r.event_id) || 0,
           reports: reports.filter((p) => p.event_id === r.event_id).map((p) => ({ ticketId: p.ticket_id, owner: p.owner, message: p.message, at: p.at })),
         })),
       };
+    },
+    // Decides where the platform's money goes, so the password is asked again
+    "POST /api/admin/platform-wallet": async (req, _, body) => {
+      const email = await admin(req);
+      const wallet = address(body.address, "Wallet");
+      check(await loginLimit(`wallet|${req.ip}`), "Too many attempts. Wait 15 minutes and try again.", 429);
+      check(await checkPassword(String(body.password || "").slice(0, 200), config.admin.passwordHash), "The password is wrong.", 400);
+      const { wallet: before } = (await chain.platformWallet()) || {};
+      check(wallet !== before, "That is already the admin wallet.");
+      const hash = await chain.actOnPlatform("setWallet", [wallet]);
+      await audit(email, "change admin wallet", `From ${before} to ${wallet}`, { txHash: hash });
+      return { hash };
+    },
+    "POST /api/admin/platform-wallet/send": async (req) => {
+      const email = await admin(req);
+      const hash = await chain.actOnPlatform("send", [config.token]);
+      await audit(email, "send platform money to admin wallet", (await chain.platformWallet()).wallet, { txHash: hash });
+      return { hash };
+    },
+    "POST /api/admin/events/:id/feature": async (req, { id }, body) => {
+      const email = await admin(req);
+      const eventId = Number(id);
+      await chain.event(eventId);
+      if (body.featured === true) await db.run("INSERT INTO featured VALUES (?) ON CONFLICT DO NOTHING", eventId);
+      else await db.run("DELETE FROM featured WHERE event_id = ?", eventId);
+      await audit(email, body.featured === true ? "feature event" : "stop featuring event", null, { eventId });
+      return {};
+    },
+    /** Written down once, after settlement, for organizers who are paid outside the blockchain */
+    "POST /api/admin/events/:id/organizer-payment": async (req, { id }, body) => {
+      const email = await admin(req);
+      const eventId = Number(id);
+      const method = ["Cash", "Bank transfer", "Crypto transfer"].find((m) => m === body.method) || fail(400, "Choose how the organizer was paid.");
+      const note = text(body.note, "Note", 200, 5);
+      const event = await chain.event(eventId);
+      check(event.payout === config.platform, "This organizer is paid by the contract, to their own wallet.");
+      check(event.state === STATE.SETTLED, "Settle the event first.");
+      const added = await db.run("INSERT INTO organizer_payments VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING", eventId, method, note, seconds());
+      check(added === 1, "This payment was already written down.", 409);
+      await audit(email, "pay organizer", `${method}: ${note}`, { eventId });
+      return {};
     },
     "POST /api/admin/requests/:id/confirm-payout": async (req, { id }, body) => {
       const email = await admin(req);
