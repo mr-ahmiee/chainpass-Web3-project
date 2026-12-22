@@ -14,7 +14,7 @@ let failed = false;
 for (const name of [...NAMES, ...OPTIONAL.filter(setting)]) {
   for (const target of ["production", "preview"]) {
     // The value is sent through the input, so it does not show up in a list of running programs
-    const { status, stderr } = spawnSync(`npx vercel env add ${name} ${target} --force --sensitive`, { shell: true, input: setting(name), encoding: "utf8" });
+    const { status, stderr } = spawnSync(`npx vercel env add ${name} ${target} --force ${name === "PUBLIC_URL" ? "--no-sensitive" : "--sensitive"}`, { shell: true, input: setting(name), encoding: "utf8" });
     console.log(`${status === 0 ? "Saved " : "FAILED"} ${name} (${target})`);
     if (status !== 0) { failed = true; console.error(stderr.replaceAll(setting(name), "<hidden>").split("\n").filter((l) => /error/i.test(l)).join("\n")); }
   }
