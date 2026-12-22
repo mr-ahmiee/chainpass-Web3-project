@@ -25,28 +25,30 @@ Platform transactions: create, complete, cancel and settle, one each per event, 
 
 | Action | Local | Sepolia estimate |
 | --- | --- | --- |
-| Buy with permit | 152,839 | 275,114 |
-| Buy with an existing limit | 124,451 | 252,502 |
+| Buy with permit | 153,166 | 275,434 |
+| Buy with an existing limit | 124,778 | 252,833 |
+| Buy ten tickets together, with permit | 373,325 | Not estimated |
 | Set a spending limit | 45,983 | 128,993 |
-| First ticket of an event, with permit | 204,139 | Not estimated |
-| Buy on resale with permit (first resale of the event) | 212,833 | 766,865 |
-| Remove a listing | 48,357 | 131,477 |
+| First ticket of an event, with permit | 204,454 | Not estimated |
+| Buy on resale with permit (first resale of the event) | 212,806 | 766,832 |
+| Remove a listing | 48,379 | 131,499 |
 | Create event, General only | 146,976 | Not estimated |
 | Create event with VIP and Platinum | 201,533 | Not estimated |
-| Mark completed | 38,799 | Not estimated |
-| Settle event | 135,650 | Not estimated |
+| Mark completed | 38,777 | Not estimated |
+| Settle event | 135,672 | Not estimated |
 | Cancel event | 37,866 | Not estimated |
 | Refund one ticket | 98,461 | Not estimated |
 | Refund ten tickets together | 234,057 | Not estimated |
 | Deploy MockUSDT | 1,118,497 | Not estimated |
-| Deploy ChainPassTickets | 5,413,805 | Not estimated |
+| Deploy ChainPassTickets | 5,509,047 | Not estimated |
 
 Sepolia charges much more for writing new storage than the local chain does. If a production network adopts the same pricing, use the Sepolia column. The resale cost is highest for the first resale of each event, which writes most of the new records.
 
-Ticket types added about 2% to a purchase. Drawing pictures and showing the QR use no gas. Ticket types also made the contract larger, so it is now compiled with a lower optimizer setting (50 instead of 1000) to stay under the size limit: 24,133 of 24,576 bytes. There is little room for more features in this contract.
+Ticket types added about 2% to a purchase. Drawing pictures and showing the QR use no gas. Ticket types also made the contract larger, so it is now compiled with a lower optimizer setting (50 instead of 1000) to stay under the size limit: 24,574 of 24,576 bytes. There is no room for more features in this contract.
 
 ## What reduced gas
 
+- **Several tickets:** ten bought together use about 37,300 gas each instead of 153,200.
 - **Scanning:** one transaction per guest before, none now.
 - **Resale:** four transactions before (list, request, approve, pay) plus a withdrawal by the seller. Now one, sent by the buyer.
 - **Buying:** permit and purchase share one transaction.

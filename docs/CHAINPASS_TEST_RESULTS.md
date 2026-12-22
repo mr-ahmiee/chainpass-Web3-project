@@ -7,16 +7,19 @@ Run on 22 December 2026, Windows 10, Node 26, on local blockchains. Hardhat warn
 | Original contract tests (`Event.js`, `EventSecurity.js`), files unchanged | `npm test` | 64 of 64 passed |
 | Earlier ChainPass contract tests (`ChainPass.js`), one regression test added | `npm test` | 21 of 21 passed |
 | USDT escrow contract tests (`ChainPassTickets.js`) | `npm test` | 28 of 28 passed |
-| Ticket type and token URI tests (`TicketTiers.js`) | `npm test` | 7 of 7 passed |
-| Server tests | `npm run test:server` | 22 of 22 passed |
-| Browser flow | `npm run test:browser` | 55 of 55 passed |
-| Browser artwork tests | `npm run test:browser` | 21 of 21 passed |
-| Page layout, 16 pages at 1280, 768 and 360 px | `npm run test:browser` | 48 of 48 passed |
+| Ticket type, quantity and token URI tests (`TicketTiers.js`) | `npm test` | 9 of 9 passed |
+| Server tests on SQLite | `npm run test:server` | 29 of 29 passed |
+| The same tests on PostgreSQL 17 | `npm run test:server:postgres` | 29 of 29 passed |
+| Browser flow | `npm run test:browser` | 57 of 57 passed |
+| Browser artwork tests | `npm run test:browser` | 26 of 26 passed |
+| Three phone-sized browsers at once | `npm run test:browser` | 14 of 14 passed |
+| Page layout, 17 pages at 1280, 768 and 360 px | `npm run test:browser` | 51 of 51 passed |
+| All 148 browser tests against a stand-in for Vercel: two server copies and PostgreSQL | `npm run test:browser:hosted` | 148 of 148 passed |
 | Website production build, warnings as errors | Part of the browser tests | Passed |
 
 The first two rows test the earlier ETH contracts, which ChainPass no longer deploys. They stay so that fixes C1 to C8 remain checked.
 
-**Not tested:** real MetaMask with this version, a physical phone camera, Sepolia deployment, Vercel, a real IPFS provider, and any hosted server.
+**Not tested:** the real MetaMask app with this version, real phones and their cameras, Sepolia transactions, Vercel and Neon themselves, a real IPFS provider, and the setup scripts that need Sepolia.
 
 Artwork and metadata have their own page: [NFT visual test results](NFT_VISUAL_TEST_RESULTS.md).
 
@@ -49,8 +52,24 @@ One contract test also makes 150 random purchases, resales, cancellations, refun
 
 They use real Chrome, contracts and server. MetaMask is replaced by a stand-in wallet that signs with local test accounts. The camera is a video of a QR code made by the website. A fixed exchange rate is used.
 
+## Admin and demo requirements
+
+| Requirement | Tested in |
+| --- | --- |
+| No admin sign-up, wrong password refused, limit on guesses across two servers | Server, browser |
+| Organizer, staff and visitor sessions cannot open admin routes | Server, browser |
+| Password change ends old sessions; cookies are `HttpOnly`, `SameSite=Strict` and `Secure` online | Server |
+| A double tap on Approve creates one event | Server |
+| Every admin action is recorded with its transaction | Server, browser |
+| Ten tickets in one transaction are ten NFTs with different pictures and serials | Contract, server, browser |
+| 120,000 serials without a repeat | One-time check |
+| Image links cannot reach private addresses | Server, browser |
+| Changes appear on the other phones without a reload | Browser |
+| A database of another contract is refused | Server |
+
 ## Problems the tests found, now fixed
 
+- The free Sepolia endpoint deletes sales records after a few days, which would have broken the sales history. A second endpoint now fills the gap.
 - An image that was too large broke the connection instead of showing a message.
 - Adding gate staff to a newly approved event failed for up to three seconds.
 - A newly approved event appeared without its name at first.

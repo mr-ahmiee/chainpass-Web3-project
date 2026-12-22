@@ -17,20 +17,21 @@ Run on 22 December 2026 on local blockchains, with real Chrome and a stand-in wa
 | 11 | Expired QR and replay are rejected | Pass | Server, browser (existing tests) |
 | 12 | A failed picture is retried, then replaced by a readable ticket | Pass | Browser |
 
-Also checked: form previews, theme change, broken and oversized posters, permission checkbox, admin review, one transaction per purchase, sold-out types, visitor view without a QR, filters, IPFS upload with failures (stand-in provider), and 16 pages at three screen sizes.
+Also checked: form previews, theme change, broken and oversized posters, permission checkbox, admin review, one transaction per purchase, sold-out types, visitor view without a QR, filters, IPFS upload with failures (stand-in provider), 17 pages at three screen sizes, the in-browser cut-out, image styles, image links, and ten tickets bought together.
 
 **Not tested:** real MetaMask, a real IPFS provider, Sepolia, marketplaces.
 
 ## Examples
 
-Four invented DEMO events on the local site. Create them with `npm run seed:demo`.
+Three DEMO events on the local site. They are not real concerts. Create them with `npm run seed:demo`.
 
 | Event | Theme |
 | --- | --- |
-| Lahore Sound Festival (DEMO) | Stage lights |
-| Northern Nights (DEMO) | Aurora |
-| Qawwali Under the Stars (DEMO) | Mosaic |
-| Campus Bass Night (DEMO) | Pulse |
+| HAVI Live Concert (DEMO) | Pulse |
+| Atif Aslam Live (DEMO) | Stage lights |
+| ChainPass Music Festival (DEMO) | Aurora |
+
+![One image, many tickets](images/artwork-examples.jpg)
 
 ![Collection](images/demo-collection.jpg)
 

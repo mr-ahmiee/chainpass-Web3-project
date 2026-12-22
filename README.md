@@ -15,7 +15,7 @@ npm run server                           # 3: ChainPass server
 cd frontend && npm install && npm start  # 4: website at http://localhost:3000
 ```
 
-Run `npm run seed:demo` in another terminal to add DEMO events.
+Set the admin password with `npm run admin:password`, then restart the server. Run `npm run seed:demo` in another terminal to add DEMO events.
 
 ![ChainPass events with DEMO artwork](docs/images/demo-events.jpg)
 
@@ -36,6 +36,10 @@ npm run gas           # gas measurements
 - [Payment architecture](docs/CHAINPASS_PAYMENT_ARCHITECTURE.md)
 - [Escrow accounting and refunds](docs/ESCROW_ACCOUNTING_AND_REFUNDS.md)
 - [QR verification design](docs/QR_VERIFICATION_DESIGN.md)
+- **Three-phone demo:** [setup](docs/DEMO_SETUP.md), [guide](docs/THREE_DEVICE_DEMO_GUIDE.md), [live script](docs/PROFESSOR_LIVE_DEMO_SCRIPT.md), [hosting](docs/DEMO_HOSTING_ARCHITECTURE.md)
+- [Admin security](docs/ADMIN_SECURITY.md)
+- [Web3 gaming requirement](docs/WEB3_GAMING_GAP.md)
+- [Free artwork generator](docs/FREE_NFT_ARTWORK_GENERATOR.md) and [NFT metadata](docs/NFT_METADATA_GUIDE.md)
 - [NFT artwork and metadata](docs/NFT_ARTWORK_AND_METADATA.md)
 - [NFT storage setup](docs/NFT_STORAGE_SETUP.md)
 - [Showing tickets in MetaMask](docs/METAMASK_DISPLAY_GUIDE.md)

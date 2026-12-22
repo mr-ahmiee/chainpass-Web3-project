@@ -33,8 +33,8 @@ async function main() {
   if (!deployer) {
     throw new Error("No deployer account. Set DEPLOYER_PRIVATE_KEY in .env (see .env.example).");
   }
-  // The wallet that runs the ChainPass admin page
-  const admin = process.env.ADMIN_ADDRESS ? ethers.utils.getAddress(process.env.ADMIN_ADDRESS) : deployer.address;
+  // The server's wallet. It approves, cancels and settles events for the admin page, and can do nothing else.
+  const operator = chainId !== 31337 && process.env.OPERATOR_PRIVATE_KEY ? new ethers.Wallet(process.env.OPERATOR_PRIVATE_KEY).address : deployer.address;
   console.log(`Network:  ${ALLOWED_CHAINS[chainId]} (${chainId})`);
   console.log(`Deployer: ${deployer.address} (${ethers.utils.formatEther(await deployer.getBalance())} ETH)`);
 
@@ -42,9 +42,9 @@ async function main() {
   const tickets = await deploy("ChainPassTickets", token.address, deployer.address, MIN_DISPUTE_SECONDS);
 
   const c = tickets.contract;
-  await (await c.setFees(PLATFORM_FEE_BPS, RESALE_FEE_BPS, admin)).wait();
-  await (await c.grantRole(await c.EVENT_MANAGER_ROLE(), admin)).wait();
-  await (await c.grantRole(await c.SETTLER_ROLE(), admin)).wait();
+  await (await c.setFees(PLATFORM_FEE_BPS, RESALE_FEE_BPS, deployer.address)).wait();
+  await (await c.grantRole(await c.EVENT_MANAGER_ROLE(), operator)).wait();
+  await (await c.grantRole(await c.SETTLER_ROLE(), operator)).wait();
   // Where wallets find ticket names and pictures. Without it, tokenURI is empty and wallets show a blank NFT.
   const publicUrl = (process.env.PUBLIC_URL || (chainId === 31337 ? "http://localhost:4000" : "")).replace(/\/$/, "");
   if (publicUrl) {
@@ -53,15 +53,21 @@ async function main() {
   } else {
     console.warn("PUBLIC_URL is not set, so wallets cannot show ticket names or pictures. Set it later with scripts/set-public-url.js.");
   }
-  if (admin !== deployer.address) {
-    const adminRole = await c.DEFAULT_ADMIN_ROLE();
-    await (await c.grantRole(adminRole, admin)).wait();
-    await (await c.renounceRole(adminRole, deployer.address)).wait();
-  }
-  console.log(`Platform admin: ${admin}`);
+  console.log(`Contract owner and fee receiver: ${deployer.address}`);
+  console.log(`Server wallet for admin actions: ${operator}`);
+  await fund(deployer, operator);
   console.log(`Fees: ${PLATFORM_FEE_BPS / 100}% of ticket sales, ${RESALE_FEE_BPS / 100}% of resales`);
 
   save(chainId, token, tickets);
+}
+
+/** Gives the server's wallet a little test ETH for network fees */
+async function fund(deployer, operator) {
+  if (operator === deployer.address || (await ethers.provider.getBalance(operator)).gte(ethers.utils.parseEther("0.005"))) return;
+  const share = (await deployer.getBalance()).div(4);
+  const value = share.gt(ethers.utils.parseEther("0.02")) ? ethers.utils.parseEther("0.02") : share;
+  await (await deployer.sendTransaction({ to: operator, value })).wait();
+  console.log(`Sent ${ethers.utils.formatEther(value)} test ETH to the server wallet`);
 }
 
 async function deploy(name, ...args) {

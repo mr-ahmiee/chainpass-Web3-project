@@ -2,17 +2,17 @@
 
 | Mode | When | Where pictures live | `image` in the metadata |
 | --- | --- | --- | --- |
-| Local | No `PINATA_JWT` | `server/data/art` | `<PUBLIC_URL>/api/tickets/<ID>/image.png` |
+| Server | No `PINATA_JWT` | On your computer: `server/data/art`. Online: drawn when needed and kept by Vercel's network | `<PUBLIC_URL>/api/tickets/<ID>/image.png` |
 | IPFS | `PINATA_JWT` is set | Public IPFS through Pinata, plus a copy on the server | `ipfs://<CID>` |
 
-**Tested:** local mode, and IPFS mode against a stand-in provider. **Not tested:** a real Pinata account. That needs a team member to create one.
+**Tested:** server mode, and IPFS mode against a stand-in provider. **Not tested:** a real Pinata account. That needs a team member to create one.
 
 ## Turn on IPFS
 
 1. Create an account at https://pinata.cloud and check that its free plan covers your needs.
 2. Create an API key that can only upload files, and copy its JWT.
-3. Put it in `.env` in the `nft-ticketing` folder: `PINATA_JWT=...`. Never put it in a `REACT_APP_` variable, a screenshot or Git.
-4. Restart the server. It prints which mode is active, never the key.
+3. Put it in `.env` in the `nft-ticketing` folder: `PINATA_JWT=...`. Online, add it to Vercel's environment variables and deploy again. Never put it in a `REACT_APP_` variable, a screenshot or Git.
+4. On your computer, restart the server. It prints which mode is active, never the key.
 5. Open `<PUBLIC_URL>/api/tickets/<ID>` for a sold ticket. `image` should start with `ipfs://`.
 6. Check the picture at `https://ipfs.io/ipfs/<CID>`. The first load can be slow.
 
@@ -22,8 +22,8 @@ A picture is uploaded the first time its metadata is requested, once per ticket,
 
 Wallets on other computers cannot open `localhost`. For Sepolia, `PUBLIC_URL` must be the server's public https address.
 
-- Set it in `.env` **before** `npm run deploy:sepolia`. The deploy script stores it in the contract, and warns if it is missing.
-- To change it later, the contract admin runs:
+- If you know the address already, set it in `.env` before `npm run deploy:sepolia`. The deploy script stores it in the contract, and warns if it is missing.
+- To set or change it later, use the deployer wallet:
 
 ```sh
 npx hardhat run scripts/set-public-url.js --network sepolia
@@ -37,4 +37,4 @@ After sales end, all metadata could be uploaded as one IPFS folder and `setBaseU
 
 ## Backups
 
-Back up `server/data`. Themed pictures can be drawn again from the database, but a lost poster file cannot.
+Everything that cannot be drawn again, including posters, is in the database. Back up `server/data` on your computer, or the PostgreSQL database online.
