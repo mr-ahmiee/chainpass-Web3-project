@@ -25,6 +25,10 @@ export const ADDRESSES = {
   token: process.env.REACT_APP_TOKEN || deployment.token,
 };
 
+// Finished test events. They stay on the blockchain, but the website's lists leave them out.
+const HIDDEN_EVENTS = new Set(deployment.hiddenEvents || []);
+export const isHidden = (eventId) => HIDDEN_EVENTS.has(eventId);
+
 export const TOKEN = { symbol: "mUSDT", decimals: 6 };
 
 export const IS_DEPLOYED = Boolean(ADDRESSES.tickets && ADDRESSES.token);

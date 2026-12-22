@@ -5,7 +5,7 @@ import Activity from "../components/Activity";
 import { DesignArt } from "../components/Art";
 import AdminOnly from "../components/AdminSignIn";
 import { Address, Card, Confirm, DataTable, EmptyState, EventCard, Field, Notice, Page, Price, Ready, Row, Stat, TxLink } from "../components/ui";
-import { CHAIN } from "../config";
+import { CHAIN, isHidden } from "../config";
 import { useChainPass } from "../context/ChainPass";
 import { useLive } from "../context/useEvent";
 import { useSession } from "../context/useSession";
@@ -82,7 +82,7 @@ function Request({ request, rules, reload }) {
           </Text>
           <Field label="Time for problem reports before payout">
             <Select value={window} onChange={(e) => setWindow(e.target.value)}>
-              {!WINDOWS.includes(rules.minWindow) && <option value={rules.minWindow}>{formatDuration(rules.minWindow)} (shortest, for demos)</option>}
+              {!WINDOWS.includes(rules.minWindow) && <option value={rules.minWindow}>{formatDuration(rules.minWindow)} (shortest)</option>}
               {WINDOWS.filter((w) => w >= rules.minWindow).map((w) => <option key={w} value={w}>{formatDuration(w)}</option>)}
             </Select>
           </Field>
@@ -139,7 +139,7 @@ function AuditLog() {
 }
 
 function Dashboard({ session }) {
-  const { events } = useChainPass();
+  const events = useChainPass().events.filter((e) => !isHidden(e.id));
   const { data: rules } = useLive(loadRules, "rules");
   const { data, error, reload } = session;
   const pending = data.requests.filter((r) => r.status === "pending");
@@ -162,7 +162,7 @@ function Dashboard({ session }) {
           <Stat label="NFT tickets sold" value={count("sold")} note={`In ${events.length} ${events.length === 1 ? "event" : "events"}`} />
           <Stat label="Held in escrow" value={formatUsdt(sum("escrow"))} />
           <Stat label="Resales" value={count("resaleCount")} note={formatUsdt(sum("resaleVolume"))} />
-          <Stat label="Checked in" value={data.requests.reduce((n, r) => n + r.checkedIn, 0)} />
+          <Stat label="Checked in" value={data.requests.reduce((n, r) => n + (isHidden(r.eventId) ? 0 : r.checkedIn), 0)} />
         </SimpleGrid>
         <ServerWallet operator={data.operator} />
       </Box>

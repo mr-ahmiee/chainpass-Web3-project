@@ -8,7 +8,7 @@ import { errorMessage, isUserRejection, loadEvents, readProvider, tokenContract 
 const Context = createContext(null);
 export const useChainPass = () => useContext(Context);
 
-// Often enough for three phones to follow each other during a demo
+// Often enough for three phones to follow each other
 const REFRESH_MS = 8000;
 const wallet = () => window.ethereum;
 

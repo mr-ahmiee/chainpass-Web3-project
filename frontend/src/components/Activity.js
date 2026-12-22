@@ -1,4 +1,5 @@
 import { Box, Flex, Stack, Text, keyframes } from "@chakra-ui/react";
+import { isHidden } from "../config";
 import { useChainPass } from "../context/ChainPass";
 import { useLive } from "../context/useEvent";
 import { api } from "../lib/api";
@@ -21,10 +22,11 @@ export default function Activity({ limit = 6 }) {
   const { data, error } = useLive(() => api.get("/activity"), "activity");
   const name = (id) => events?.find((e) => e.id === id)?.name || `Event #${id}`;
   if (!data) return <Text color="navy.500">{error || "Loading the latest transactions."}</Text>;
-  if (!data.trades.length) return <Text color="navy.500">No ticket has been sold yet. The first sale will show up here.</Text>;
+  const trades = data.trades.filter((t) => !isHidden(t.eventId)).slice(0, limit);
+  if (!trades.length) return <Text color="navy.500">No ticket has been sold yet. The first sale will show up here.</Text>;
   return (
     <Stack spacing={2}>
-      {data.trades.slice(0, limit).map((t) => (
+      {trades.map((t) => (
         <Flex key={`${t.txHash}-${t.ticketId}`} data-trade={t.ticketId} justify="space-between" gap={4} bg="white" border="1px solid" borderColor="navy.100" borderRadius="12px" px={4} py={3}>
           <Box minW={0}>
             <Text fontWeight={700} noOfLines={1}>{name(t.eventId)}, ticket #{ticketNumber(t.ticketId)}</Text>

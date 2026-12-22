@@ -4,7 +4,7 @@ Deployed on 22 December 2026. Test network only: nothing here has real value.
 
 | | |
 | --- | --- |
-| Website and server | https://chainpass-demo.vercel.app |
+| Website and server | https://chainpass-tickets.vercel.app |
 | Network | Ethereum Sepolia, chain ID 11155111 |
 | ChainPassTickets | [0x8D41F57d212d288eBBc8943F3fd2ff6359885f0a](https://sepolia.etherscan.io/address/0x8D41F57d212d288eBBc8943F3fd2ff6359885f0a) |
 | MockUSDT | [0x7F186A4429F916b097d21eA068bD49ab92E6F968](https://sepolia.etherscan.io/address/0x7F186A4429F916b097d21eA068bD49ab92E6F968) |
@@ -18,9 +18,11 @@ Deployed on 22 December 2026. Test network only: nothing here has real value.
 | Deploy ChainPassTickets | https://sepolia.etherscan.io/tx/0xc1b2954fa38a642fc714ea74e27f6d9feda69014b473dc430426c4844977877f |
 | Point NFTs to the website | https://sepolia.etherscan.io/tx/0xa1d4589cc106e085d2a73b6376c80ba187480a2499188746889f2c33302e765f |
 
+The website moved from another vercel.app address to this one on 23 December 2026. Events 1 to 6 were tests. The website's lists leave them out (`hiddenEvents` in `frontend/src/contracts/deployments.json`), but they stay visible on the blockchain.
+
 ## Test with real transactions
 
-`npm run smoke -- https://chainpass-demo.vercel.app` ran the whole money and ticket flow against the public website: 14 checks passed and 13 transactions were confirmed. It used two temporary wallets controlled by the script, not MetaMask. The events were approved with the operator key directly, not through the admin page.
+`npm run smoke -- https://chainpass-tickets.vercel.app` ran the whole money and ticket flow against the public website: 14 checks passed and 13 transactions were confirmed. It used two temporary wallets controlled by the script, not MetaMask. The events were approved with the operator key directly, not through the admin page.
 
 | Step | Transaction |
 | --- | --- |

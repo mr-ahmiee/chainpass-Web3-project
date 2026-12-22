@@ -6,7 +6,7 @@ import { Link as RouterLink } from "react-router-dom";
 import Activity, { LiveDot } from "../components/Activity";
 import { DesignArt } from "../components/Art";
 import { EventCard, Loading } from "../components/ui";
-import { IS_DEPLOYED } from "../config";
+import { IS_DEPLOYED, isHidden } from "../config";
 import { useChainPass } from "../context/ChainPass";
 import { clock } from "../lib/chain";
 import { parseUsdt } from "../lib/money";
@@ -76,7 +76,7 @@ const FAN = [["-9deg", "-22%", "4%", 0], ["8deg", "22%", "4%", 1.3], ["0deg", "0
 /** Real ticket designs from the next events, or the drawing when nothing is on sale */
 function Hero() {
   const { events } = useChainPass();
-  const next = (events || []).filter((e) => e.onSale && e.ref).sort((a, b) => a.startsAt - b.startsAt);
+  const next = (events || []).filter((e) => e.onSale && e.ref && !isHidden(e.id)).sort((a, b) => a.startsAt - b.startsAt);
   if (!next.length) return <Image src="/hero.jpg" alt="Illustration of a concertgoer holding a phone with a ticket QR code outside a venue" borderRadius="20px" w="100%" sx={{ aspectRatio: "16/9" }} objectFit="cover" />;
   // The best type of up to three events, so the pictures differ
   const picks = [0, 1, 2].map((i) => next[i % next.length]).map((event, i) => ({ event, tier: Math.max(0, event.tiers.length - 1 - Math.floor(i / next.length)) }));
@@ -100,7 +100,7 @@ function UpcomingEvents() {
   const { events, loadError } = useChainPass();
   if (IS_DEPLOYED && !events && !loadError) return <Loading />;
   const upcoming = (events || [])
-    .filter((e) => e.onSale && e.startsAt > clock())
+    .filter((e) => e.onSale && e.startsAt > clock() && !isHidden(e.id))
     .sort((a, b) => a.startsAt - b.startsAt)
     .slice(0, 3);
   return (

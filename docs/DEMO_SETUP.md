@@ -2,7 +2,7 @@
 
 Do this once, a day or more before the presentation. Everything here uses test money only. Run commands in the `nft-ticketing` folder on the laptop that has the project.
 
-**Status:** steps 1 to 8 were done on 22 and 23 December 2026. The site is https://chainpass-demo.vercel.app, and the addresses are in [SEPOLIA_DEPLOYMENT.md](SEPOLIA_DEPLOYMENT.md). Step 9 is still to be done. Use the other steps to set it up again.
+**Status:** steps 1 to 8 were done on 22 and 23 December 2026. The site is https://chainpass-tickets.vercel.app, and the addresses are in [SEPOLIA_DEPLOYMENT.md](SEPOLIA_DEPLOYMENT.md). Step 9 is still to be done. Use the other steps to set it up again.
 
 ## 1. Create the wallets
 
@@ -65,7 +65,7 @@ This makes a preview. Open its address while signed in to Vercel and look around
 npx vercel --prod
 ```
 
-The address it prints, such as `https://chainpass-demo.vercel.app`, is the one for all phones. Preview addresses ask visitors to sign in to Vercel, so do not use them on the phones.
+The address it prints, such as `https://chainpass-tickets.vercel.app`, is the one for all phones. Preview addresses ask visitors to sign in to Vercel, so do not use them on the phones.
 
 ## 8. Connect the NFTs to the website
 

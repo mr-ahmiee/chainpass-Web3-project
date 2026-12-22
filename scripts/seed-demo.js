@@ -6,7 +6,7 @@ const { EVENTS, createClient, requestFor } = require("./demo-events");
 
 const SERVER = process.env.SERVER_URL || "http://localhost:4000";
 // Works only on this computer's test server, so it is not a secret
-const ORGANIZER = { username: "demo-organizer", password: "local demo only" };
+const ORGANIZER = { username: "chainpass-events", password: "local test only" };
 const usdt = (n) => ethers.utils.parseUnits(String(n), 6);
 
 async function main() {

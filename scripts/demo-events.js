@@ -1,11 +1,11 @@
 // Sample events for the demo. They are not real concerts, and no artist, venue or organizer is involved.
 // Prices are General, VIP and Platinum in test USDT. bought: tickets the local demo buys, as [type, quantity].
 const DAY = 86400;
-const NOTE = "DEMO event for a student project. It is not a real concert and has no link to the artist.";
+const NOTE = "Sample event for a student project on a test network. It is not a real concert and has no link to the artist.";
 const EVENTS = [
-  { name: "HAVI Live Concert (DEMO)", artist: "HAVI", venue: "City Auditorium", city: "Wah Cantt", theme: "pulse", days: 14, prices: [10, 25, 60], supply: [70, 20, 10], bought: [[0, 3], [1, 1], [2, 1]] },
-  { name: "Atif Aslam Live (DEMO)", artist: "Atif Aslam", venue: "Expo Ground", city: "Lahore", theme: "stage", days: 21, prices: [15, 40, 90], supply: [30, 8, 4], bought: [[0, 10], [0, 10], [1, 6], [2, 1]] },
-  { name: "ChainPass Music Festival (DEMO)", artist: "Student bands", venue: "Lakeside Park", city: "Islamabad", theme: "aurora", days: 30, prices: [5, 12, 30], supply: [20, 6, 2], bought: [[0, 10], [0, 8], [1, 5], [2, 1]] },
+  { name: "HAVI Live Concert", artist: "HAVI", venue: "City Auditorium", city: "Wah Cantt", theme: "pulse", days: 14, prices: [10, 25, 60], supply: [70, 20, 10], bought: [[0, 3], [1, 1], [2, 1]] },
+  { name: "Atif Aslam Live", artist: "Atif Aslam", venue: "Expo Ground", city: "Lahore", theme: "stage", days: 21, prices: [15, 40, 90], supply: [30, 8, 4], bought: [[0, 10], [0, 10], [1, 6], [2, 1]] },
+  { name: "ChainPass Music Festival", artist: "Student bands", venue: "Lakeside Park", city: "Islamabad", theme: "aurora", days: 30, prices: [5, 12, 30], supply: [20, 6, 2], bought: [[0, 10], [0, 8], [1, 5], [2, 1]] },
 ];
 
 /** The request an organizer would send from the website. now and the result's times are in seconds. */

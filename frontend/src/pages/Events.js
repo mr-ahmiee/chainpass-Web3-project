@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Box, Button, Flex, FormControl, FormLabel, Input, Select, SimpleGrid } from "@chakra-ui/react";
 import { Link } from "react-router-dom";
 import { EmptyState, EventCard, Page, RateNote, Ready } from "../components/ui";
+import { isHidden } from "../config";
 import { useChainPass } from "../context/ChainPass";
 import { STATE } from "../lib/chain";
 
@@ -10,11 +11,11 @@ export default function Events() {
   const [search, setSearch] = useState("");
   const [show, setShow] = useState("sale");
   const [city, setCity] = useState("");
-  const cities = [...new Set((events || []).map((e) => e.city).filter(Boolean))].sort();
+  const cities = [...new Set((events || []).filter((e) => !isHidden(e.id)).map((e) => e.city).filter(Boolean))].sort();
 
   const text = search.trim().toLowerCase();
   const visible = (events || [])
-    .filter((e) => e.state !== STATE.DRAFT)
+    .filter((e) => e.state !== STATE.DRAFT && !isHidden(e.id))
     .filter((e) => show === "all" || e.onSale)
     .filter((e) => !city || e.city === city)
     .filter((e) => `${e.name} ${e.artist} ${e.place}`.toLowerCase().includes(text))

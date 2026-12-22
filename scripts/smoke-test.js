@@ -63,9 +63,9 @@ const ok = (condition, name) => { if (!condition) throw new Error(`Check failed:
   await organizer("/organizer/register", { username: `smoke-${Date.now().toString(36)}`, password: ethers.utils.hexlify(ethers.utils.randomBytes(20)) });
   const now = Math.max(await chainTime(), Math.floor(Date.now() / 1000));
   const events = [];
-  for (const name of ["System Check: Payout (DEMO)", "System Check: Refund (DEMO)"]) {
+  for (const name of ["System Check: Payout", "System Check: Refund"]) {
     const request = await organizer("/organizer/requests", {
-      name, artist: "Test signal", description: "Automatic test of the ChainPass demo. Not a real event.", venue: "Test Hall", city: "Wah Cantt", theme: "mosaic", timeZone: "Asia/Karachi",
+      name, artist: "Test signal", description: "Automatic test of ChainPass. Not a real event.", venue: "Test Hall", city: "Wah Cantt", theme: "mosaic", timeZone: "Asia/Karachi",
       checkInAt: now + 480, startsAt: now + 500, endsAt: now + 600, price: String(usdt(10)), supply: 20, tiers: [{ price: String(usdt(25)), supply: 5 }],
       canBeResold: true, minResalePrice: String(usdt(5)), maxResalePrice: String(usdt(15)), royaltyBps: 500, payout: deployer.address });
     const { tiers, ...terms } = request.terms;

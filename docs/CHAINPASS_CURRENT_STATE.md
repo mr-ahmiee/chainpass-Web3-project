@@ -21,7 +21,7 @@ Tested on local blockchains with mock USDT. See the [test results](CHAINPASS_TES
 | --- | --- |
 | Hardhat Local (31337) | Deployed; addresses in `frontend/src/contracts/deployments.json` |
 | Sepolia (11155111) | Deployed; see [addresses and transactions](SEPOLIA_DEPLOYMENT.md) |
-| Website, server and database (Vercel and Neon) | Online at https://chainpass-demo.vercel.app |
+| Website, server and database (Vercel and Neon) | Online at https://chainpass-tickets.vercel.app |
 | Any mainnet | Blocked in the deploy script, the token, the website and the server |
 
 ## What is needed next

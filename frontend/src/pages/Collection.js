@@ -3,6 +3,7 @@ import { Box, Button, Center, Flex, FormControl, FormLabel, Heading, HStack, Lin
 import { Link as RouterLink } from "react-router-dom";
 import { TicketArt } from "../components/Art";
 import { EmptyState, Notice, Page, Ready, TierPill } from "../components/ui";
+import { isHidden } from "../config";
 import { useChainPass } from "../context/ChainPass";
 import { useTickets } from "../context/useTickets";
 import { TIERS, ticketNumber } from "../lib/chain";
@@ -16,7 +17,7 @@ function Gallery() {
   const [eventId, setEventId] = useState("all");
   const [tier, setTier] = useState("all");
   const [shown, setShown] = useState(STEP);
-  const withTickets = events.filter((e) => e.sold > 0);
+  const withTickets = events.filter((e) => e.sold > 0 && !isHidden(e.id));
   const { tickets, error } = useTickets(withTickets.map((e) => e.id));
   if (error && !tickets) return <Notice status="error">{error}</Notice>;
 
