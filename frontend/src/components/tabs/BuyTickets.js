@@ -68,7 +68,7 @@ export class BuyTickets extends React.Component {
   async buyTicket(index) {
     try {
       this.props.dismissTransactionError();
-      const tx = await this.props.state.events[index].contract.buyTicket();
+      const tx = await this.props.state.events[index].contract.buyTicket({ value: this.props.state.events[index].price });
       this.props.setState({ txBeingSent: tx.hash });
       const receipt = await tx.wait();
 
@@ -92,10 +92,10 @@ export class BuyTickets extends React.Component {
   return (
     <TabPanel mt="15px" mb="15px" align="center">
       <Heading mb="25px">Purchase Tickets</Heading>
-      <SimpleGrid columns={4} spacing={10} mt="30px">
+      <SimpleGrid minChildWidth="20rem" spacing={10} mt="30px">
         { 
           this.props.state.events.map((id, index) => (
-              id.stage !== 0 && id.stage !== 2 && id.stage !== 5 && (
+              id.stage === 1 && (
                 <Box key={index}        
                   borderRadius="5px"
                   border="1px solid"
@@ -104,10 +104,10 @@ export class BuyTickets extends React.Component {
                   width="20rem"
                 >
                   <Text isTruncated fontWeight="bold" fontSize="xl" mb="7px"> Event {index + 1}</Text>
-                  <Text>Name: {id.eventName}</Text>
-                  <Text>Symbol: {id.eventSymbol}</Text>
+                  <Text>Name: {id.name}</Text>
+                  <Text>Symbol: {id.symbol}</Text>
                   <Text>Number of Tickets: {id.numTicketsLeft}</Text>
-                  <Text>Price: {id.price}</Text>
+                  <Text>Price: {id.price} wei</Text>
                   <Text>Can Be Resold?: {id.canBeResold.toString()}</Text>
                   <Text>Royalty Percent: {id.royaltyPercent}</Text>
                   <Text>Stage: {id.stage}</Text>

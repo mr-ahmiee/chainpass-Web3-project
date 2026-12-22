@@ -88,15 +88,62 @@ export class MyTickets extends React.Component {
     }
   }
 
+  async removeFromSale(event, ticketId) {
+    try {
+      this.props.dismissTransactionError();
+      const tx = await event.contract.removeTicketFromSale(ticketId);
+      this.props.setState({ txBeingSent: tx.hash });
+      const receipt = await tx.wait();
+
+      if (receipt.status === 0) {
+        throw new Error("Transaction failed");
+      }
+      await this.props.updateBalance();
+      await this.props.getEventsData();
+    } catch (error) {
+      if (error.code === ERROR_CODE_TX_REJECTED_BY_USER) {
+        return;
+      }
+      this.props.setState({ transactionError: error });
+    } finally {
+      this.props.setState({ txBeingSent: undefined });
+    }
+  }
+
+  async withdraw(event) {
+    try {
+      this.props.dismissTransactionError();
+      const tx = await event.contract.withdraw();
+      this.props.setState({ txBeingSent: tx.hash });
+      const receipt = await tx.wait();
+
+      if (receipt.status === 0) {
+        throw new Error("Transaction failed");
+      }
+      await this.props.updateBalance();
+      await this.props.getEventsData();
+    } catch (error) {
+      if (error.code === ERROR_CODE_TX_REJECTED_BY_USER) {
+        return;
+      }
+      this.props.setState({ transactionError: error });
+    } finally {
+      this.props.setState({ txBeingSent: undefined });
+    }
+  }
+
   // If everything is loaded, we render the application.
   render() {
   return (
     <TabPanel mt="15px" mb="15px" align="center">
     <Heading mb="25px">My Tickets</Heading>
-    <SimpleGrid columns={4} spacing={10} mt="30px">
+    <SimpleGrid minChildWidth="20rem" spacing={10} mt="30px">
       { 
         this.props.state.events.map((event, index) => (
-          event.myTicketsNum > 0 && 
+          // A seller with no tickets left still needs to withdraw their balance
+          (event.myTicketsNum > 0 ||
+            (event.myBalance !== "0" &&
+              event.owner.toLowerCase() !== this.props.state.selectedAddress.toLowerCase())) &&
             <Box 
               key={index}
               borderRadius="5px"
@@ -109,6 +156,12 @@ export class MyTickets extends React.Component {
               <Text>Event: {event.name}</Text>
               <Text>Num Tickets: {event.myTicketsNum}</Text>
               <Text>Ticket IDs: {event.myTicketsID.join(", ")}</Text>
+              <Text>Balance to withdraw: {event.myBalance} wei</Text>
+              <Text>
+                {event.canBeResold
+                  ? `Resale price allowed: ${event.minResalePrice} to ${event.maxResalePrice} wei`
+                  : "Resale is not allowed"}
+              </Text>
               <Box                       
                 borderRadius="5px"
                 border="1px solid"
@@ -122,7 +175,7 @@ export class MyTickets extends React.Component {
                     id='resalePrice'
                     type='number'
                     size="md"
-                    placeholder='Set Resale Price'
+                    placeholder='Set Resale Price (wei)'
                     onChange={(e) => this.props.setState({"resalePrice": e.target.value})}
                     mb="0px"
                     mt="10px"
@@ -153,6 +206,17 @@ export class MyTickets extends React.Component {
                   >
                     Set Ticket For Sale
                   </Button>
+                  <Button 
+                    type='button' 
+                    color={this.props.state.darkGreen}
+                    backgroundColor={this.props.state.lightGreen}
+                    size="lg"
+                    mt="10px"
+                    width="210px"
+                    onClick={() => this.removeFromSale(event, this.props.state.resaleTicketID)}
+                  >
+                    Remove From Sale
+                  </Button>
                 </form>
               </Box>
               <Button 
@@ -162,6 +226,7 @@ export class MyTickets extends React.Component {
                 size="lg"
                 mt="10px"
                 width="210px"
+                onClick={() => this.withdraw(event)}
               >
                 Withdraw Balance
               </Button>

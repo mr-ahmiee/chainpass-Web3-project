@@ -7,5 +7,9 @@ require("./tasks/faucet");
 
 /** @type import('hardhat/config').HardhatUserConfig */
 module.exports = {
-  solidity: "0.8.17",
+  solidity: {
+    version: "0.8.17",
+    // Keeps EventCreator, which embeds Event, under the 24576 byte limit
+    settings: { optimizer: { enabled: true, runs: 200 } },
+  },
 };

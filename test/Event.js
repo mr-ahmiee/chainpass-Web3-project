@@ -12,6 +12,8 @@ describe('Event', (accounts) => {
   const _price = 50;
   const _canBeResold = true;
   const _royaltyPercent = 20;
+  const _minResalePrice = 40;
+  const _maxResalePrice = 100;
   const _eventName = 'EventName'
   const _eventSymbol = 'EventSymbol'
   
@@ -21,7 +23,7 @@ describe('Event', (accounts) => {
     const [owner, buyer1, buyer2, buyer3, buyer4, buyer5, buyer6, buyer7] = await ethers.getSigners();
 
     // Deploy Event contract
-    const hardhatEvent = await Event.deploy(owner.address, _numTickets, _price, _canBeResold, _royaltyPercent, _eventName, _eventSymbol);
+    const hardhatEvent = await Event.deploy(owner.address, [_numTickets, _price, _canBeResold, _royaltyPercent, _minResalePrice, _maxResalePrice, _eventName, _eventSymbol]);
 
     await hardhatEvent.deployed();
 
@@ -83,11 +85,11 @@ describe('Event', (accounts) => {
 
       // Owner must be address
       const invalidNumTickets = 0;
-      await expect(Event.deploy(owner.address, invalidNumTickets, _price, _canBeResold, _royaltyPercent, _eventName, _eventSymbol))
+      await expect(Event.deploy(owner.address, [invalidNumTickets, _price, _canBeResold, _royaltyPercent, _minResalePrice, _maxResalePrice, _eventName, _eventSymbol]))
       .to.be.reverted;
 
       const invalidRoyaltyPercent = 101 
-      await expect(Event.deploy(owner.address, _numTickets, _price, _canBeResold, invalidRoyaltyPercent, _eventName, _eventSymbol))
+      await expect(Event.deploy(owner.address, [_numTickets, _price, _canBeResold, invalidRoyaltyPercent, _minResalePrice, _maxResalePrice, _eventName, _eventSymbol]))
       .to.be.reverted;
     })
   });
@@ -98,7 +100,7 @@ describe('Event', (accounts) => {
     const [owner, buyer1, buyer2, buyer3, buyer4, buyer5, buyer6, buyer7] = await ethers.getSigners();
 
     // Deploy Event contract
-    const hardhatEvent = await Event.deploy(owner.address, _numTickets, _price, _canBeResold, _royaltyPercent, _eventName, _eventSymbol);
+    const hardhatEvent = await Event.deploy(owner.address, [_numTickets, _price, _canBeResold, _royaltyPercent, _minResalePrice, _maxResalePrice, _eventName, _eventSymbol]);
 
     await hardhatEvent.deployed();
     await hardhatEvent.connect(owner).setStage(1);
@@ -120,6 +122,7 @@ describe('Event', (accounts) => {
       await hardhatEvent.connect(owner).setStage(3);
       await expect(hardhatEvent.connect(buyer1).buyTicket()).to.be.reverted;
       // // Cancelled (4) Stage
+      await loadFixture(deployEventFixture); // Cancelled is final, so start again
       await hardhatEvent.connect(owner).setStage(4);
       await expect(hardhatEvent.connect(buyer1).buyTicket()).to.be.reverted;
     })
@@ -230,7 +233,7 @@ describe('Event', (accounts) => {
     const [owner, buyer1, buyer2, buyer3, buyer4, buyer5, buyer6, buyer7] = await ethers.getSigners();
 
     // Deploy Event contract
-    const hardhatEvent = await Event.deploy(owner.address, _numTickets, _price, _canBeResold, _royaltyPercent, _eventName, _eventSymbol);
+    const hardhatEvent = await Event.deploy(owner.address, [_numTickets, _price, _canBeResold, _royaltyPercent, _minResalePrice, _maxResalePrice, _eventName, _eventSymbol]);
 
     await hardhatEvent.deployed();
     await hardhatEvent.connect(owner).setStage(1);
@@ -260,6 +263,7 @@ describe('Event', (accounts) => {
       await expect(hardhatEvent.setTicketToUsed(1)).to.be.reverted;
 
       // Closed (4) Stage
+      await loadFixture(deployEventFixture); // Cancelled is final, so start again
       await hardhatEvent.connect(owner).setStage(4);
       await expect(hardhatEvent.setTicketToUsed(1)).to.be.reverted;
     })
@@ -279,7 +283,7 @@ describe('Event', (accounts) => {
     const [owner, buyer1, buyer2, buyer3, buyer4, buyer5, buyer6, buyer7] = await ethers.getSigners();
 
     // Deploy Event contract
-    const hardhatEvent = await Event.deploy(owner.address, _numTickets, _price, _canBeResold, _royaltyPercent, _eventName, _eventSymbol);
+    const hardhatEvent = await Event.deploy(owner.address, [_numTickets, _price, _canBeResold, _royaltyPercent, _minResalePrice, _maxResalePrice, _eventName, _eventSymbol]);
 
     await hardhatEvent.deployed();
     await hardhatEvent.connect(owner).setStage(1);
@@ -304,6 +308,7 @@ describe('Event', (accounts) => {
       await hardhatEvent.setStage(3);
       await expect(hardhatEvent.connect(buyer1).setTicketForSale(0, 100)).to.be.reverted;
 
+      await loadFixture(deployEventFixture); // Cancelled is final, so start again
       await hardhatEvent.setStage(4);
       await expect(hardhatEvent.connect(buyer1).setTicketForSale(0, 100)).to.be.reverted;
     })
@@ -338,6 +343,7 @@ describe('Event', (accounts) => {
       await hardhatEvent.setStage(3);
       await expect(hardhatEvent.connect(buyer1).buyTicketFromUser(1)).to.be.reverted;
 
+      await loadFixture(deployEventFixture); // Cancelled is final, so start again
       await hardhatEvent.setStage(4);
       await expect(hardhatEvent.connect(buyer1).buyTicketFromUser(1)).to.be.reverted;
     })
@@ -361,7 +367,7 @@ describe('Event', (accounts) => {
       let ticketPrice = 100;
       await hardhatEvent.connect(buyer1).setTicketForSale(ticketID, ticketPrice);
       await hardhatEvent.connect(buyer1).approveAsBuyer(buyer2.address, ticketID);
-      await hardhatEvent.connect(buyer2).buyTicketFromUser(ticketID);
+      await hardhatEvent.connect(buyer2).buyTicketFromUser(ticketID, { value: ticketPrice });
       let newTicketOwner = await hardhatEvent.ownerOf(ticketID);
       await expect(newTicketOwner).to.equal(buyer2.address);
     });
@@ -373,7 +379,7 @@ describe('Event', (accounts) => {
       let ticketPrice = 100;
       await hardhatEvent.connect(buyer1).setTicketForSale(ticketID, ticketPrice);
       await hardhatEvent.connect(buyer1).approveAsBuyer(buyer2.address, ticketID);
-      await hardhatEvent.connect(buyer2).buyTicketFromUser(ticketID);
+      await hardhatEvent.connect(buyer2).buyTicketFromUser(ticketID, { value: ticketPrice });
       let bal1 = await hardhatEvent.balanceOf(buyer1.address);
       let bal2 = await hardhatEvent.balanceOf(buyer2.address);
 
@@ -595,7 +601,7 @@ describe('Event', (accounts) => {
 
       // Event cancelled/closed
       await hardhatEvent.connect(owner).setStage(3);
-      await hardhatEvent.connect(owner).setStage(4);
+      await expect(hardhatEvent.connect(owner).setStage(4)).to.be.reverted;
 
       // Check owner has no money to withdraw
       await expect(hardhatEvent.connect(owner).withdraw()).to.be.reverted;
@@ -668,6 +674,8 @@ describe('EventCreator', (accounts) => {
   const _price = 50
   const _canBeResold = true
   const _royaltyPercent = 20
+  const _minResalePrice = 40
+  const _maxResalePrice = 100
   const _eventName = 'EventName'
   const _eventSymbol = 'EventSymbol'
 
@@ -688,7 +696,7 @@ describe('EventCreator', (accounts) => {
     it('Create event success', async () => {
       const { hardhatEventCreator, owner, buyer1, buyer2 } = await loadFixture(deployEventCreatorFixture);
 
-      const address = await hardhatEventCreator.createEvent(_numTickets, _price, _canBeResold, _royaltyPercent, _eventName, _eventSymbol)
+      const address = await hardhatEventCreator.createEvent([_numTickets, _price, _canBeResold, _royaltyPercent, _minResalePrice, _maxResalePrice, _eventName, _eventSymbol])
       expect(address).to.not.equal('');
       expect(address).to.not.equal(0x0);
       expect(address).to.not.equal(null);
@@ -699,7 +707,7 @@ describe('EventCreator', (accounts) => {
     it('Checking createEvent success, address added to events list matches emitted event address', async () => {
       const { hardhatEventCreator, owner, buyer1, buyer2 } = await loadFixture(deployEventCreatorFixture);
 
-      const event = await hardhatEventCreator.createEvent(_numTickets, _price, _canBeResold, _royaltyPercent, _eventName, _eventSymbol)
+      const event = await hardhatEventCreator.createEvent([_numTickets, _price, _canBeResold, _royaltyPercent, _minResalePrice, _maxResalePrice, _eventName, _eventSymbol])
       expect(event).emit(hardhatEventCreator, "CreateEvent").withArgs(buyer1.address, event.address)
     })
 
@@ -709,8 +717,8 @@ describe('EventCreator', (accounts) => {
     //     console.log("Buyer1: ", buyer1)
     //     console.log("Buyer2: ", buyer2)
 
-    //     const event1 = await hardhatEventCreator.createEvent(_numTickets, _price, _canBeResold, _royaltyPercent, _eventName, _eventSymbol)
-    //     const event2 = await hardhatEventCreator.createEvent(_numTickets, _price, _canBeResold, _royaltyPercent, _eventName, _eventSymbol)
+    //     const event1 = await hardhatEventCreator.createEvent([_numTickets, _price, _canBeResold, _royaltyPercent, _minResalePrice, _maxResalePrice, _eventName, _eventSymbol])
+    //     const event2 = await hardhatEventCreator.createEvent([_numTickets, _price, _canBeResold, _royaltyPercent, _minResalePrice, _maxResalePrice, _eventName, _eventSymbol])
     //     console.log("Event 1: ", event1)
     //     console.log("event 2: ", event2)
 

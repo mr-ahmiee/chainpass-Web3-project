@@ -65,11 +65,38 @@ const ERROR_CODE_TX_REJECTED_BY_USER = 4001;
 // you how to keep your Dapp and contract's state in sync,  and how to send a
 // transaction.
 export class MyEvents extends React.Component {  
+  // The stage picked in the form, or the current on-chain stage
+  selectedStage(event) {
+    return this.props.state.selectedStages[event.contractAddress] || event.stage.toString();
+  }
+
   async setEventStage(index) {
     console.log("*** Inside set event stage")
     try {
-      this._dismissTransactionError();
-      const tx = await this.props.state.events[index].contract.setStage(parseInt(this.props.state.eventStage));
+      this.props.dismissTransactionError();
+      const tx = await this.props.state.events[index].contract.setStage(parseInt(this.selectedStage(this.props.state.events[index])));
+      this.props.setState({ txBeingSent: tx.hash });
+      const receipt = await tx.wait();
+
+      if (receipt.status === 0) {
+        throw new Error("Transaction failed");
+      }
+      await this.props.updateBalance();
+      await this.props.getEventsData();
+    } catch (error) {
+      if (error.code === ERROR_CODE_TX_REJECTED_BY_USER) {
+        return;
+      }
+      this.props.setState({ transactionError: error });
+    } finally {
+      this.props.setState({ txBeingSent: undefined });
+    }
+  }
+
+  async withdraw(event) {
+    try {
+      this.props.dismissTransactionError();
+      const tx = await event.contract.withdraw();
       this.props.setState({ txBeingSent: tx.hash });
       const receipt = await tx.wait();
 
@@ -93,9 +120,10 @@ export class MyEvents extends React.Component {
   return (
     <TabPanel mt="15px" mb="15px" align="center">
       <Heading mb="25px">My Events</Heading>
-      <SimpleGrid columns={4} spacing={10} mt="30px">
+      <SimpleGrid minChildWidth="20rem" spacing={10} mt="30px">
         { 
           this.props.state.events.map((event, index) => (
+          event.owner.toLowerCase() === this.props.state.selectedAddress.toLowerCase() &&
             <Box 
               key={index} 
               borderRadius="5px"
@@ -106,7 +134,7 @@ export class MyEvents extends React.Component {
             >
               <Text isTruncated fontWeight="bold" fontSize="xl" mb="7px"> Event {index + 1}</Text>
               <Text>Event: {event.name}</Text>
-              <Text>Balance: {event.ownerBalance}</Text>
+              <Text>Balance: {event.ownerBalance} wei</Text>
               <Text>Number of Tickets Left: {event.numTicketsLeft}</Text>
               <Box
                 borderRadius="5px"
@@ -117,12 +145,10 @@ export class MyEvents extends React.Component {
               >
                 <RadioGroup 
                   mb="10px"
-                  onChange={(e) => {
-                    e.preventDefault()
-                    this.props.setState({eventStage: e});
-                  }} 
-                  value={event.stage.toString() == this.props.state.eventStage ? this.props.state.eventStage : event.stage.toString()}
-                  defaultValue={event.stage.toString()}
+                  onChange={(value) => this.props.setState({
+                    selectedStages: { ...this.props.state.selectedStages, [event.contractAddress]: value }
+                  })} 
+                  value={this.selectedStage(event)}
                 >
                   <Stack spacing={4} direction="column">
                     <Radio value="0" mb="0">Prep</Radio>
@@ -154,6 +180,7 @@ export class MyEvents extends React.Component {
                   size="lg"
                   mt="10px"
                   width="210px"
+                  onClick={() => this.withdraw(event)}
                 >
                   Owner Withdraw
                 </Button>

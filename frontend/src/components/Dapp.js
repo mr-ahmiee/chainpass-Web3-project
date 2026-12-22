@@ -93,12 +93,16 @@ export class Dapp extends React.Component {
       formPrice: 0,
       formCanBeResold: true,
       formRoyaltyPercent: 0,
+      formMinResalePrice: 0,
+      formMaxResalePrice: 0,
       // Styling
       darkGreen: "#276749",
       lightGreen: "#C6F6DF",
       // Events
+      events: [],
       myEvents: [],
-      eventStage: 0,
+      // Stage picked in My Events, keyed by event contract address
+      selectedStages: {},
       // Set ticket to used
       usedTicketID: -1,
       // Reselling tickets
@@ -110,6 +114,10 @@ export class Dapp extends React.Component {
     
     // Binding setState to this
     this.setState = this.setState.bind(this);
+    // These are passed to the tabs as props, so they must keep their `this`
+    this._updateBalance = this._updateBalance.bind(this);
+    this._getEventsData = this._getEventsData.bind(this);
+    this._dismissTransactionError = this._dismissTransactionError.bind(this);
   }
 
   render() {
@@ -173,6 +181,15 @@ export class Dapp extends React.Component {
               border="1px solid"
               borderColor="gray.200"
             >
+              {this.state.txBeingSent && (
+                <WaitingForTransactionMessage txHash={this.state.txBeingSent} />
+              )}
+              {this.state.transactionError && (
+                <TransactionErrorMessage
+                  message={this._getRpcErrorMessage(this.state.transactionError)}
+                  dismiss={this._dismissTransactionError}
+                />
+              )}
               <TabList>
                   <Tab>
                     Create Events
@@ -291,6 +308,9 @@ export class Dapp extends React.Component {
   _initialize(userAddress) {
     // This method initializes the dapp
 
+    // setState is asynchronous, so the first reads use this copy
+    this._userAddress = userAddress;
+
     // We first store the user's address in the component's state
     this.setState({
       selectedAddress: userAddress,
@@ -318,13 +338,6 @@ export class Dapp extends React.Component {
       EventCreatorArtifact.abi,
       this._provider.getSigner(0)
     );
-
-    // Initialize the Event contract
-    this._event = new ethers.Contract(
-      contractAddress.Event,
-      EventArtifact.abi,
-      this._provider.getSigner(0)
-    );
   }
 
   // The next two methods are needed to start and stop polling data. While
@@ -335,11 +348,11 @@ export class Dapp extends React.Component {
   // don't need to poll it. If that's the case, you can just fetch it when you
   // initialize the app, as we do with the token data.
   _startPollingData() {
+    this._stopPollingData();
     this._pollDataInterval = setInterval(() => this._updateBalance(), 1000);
 
     // We run it once immediately so we don't have to wait for it
     this._updateBalance();
-    this._getEventsData()
   }
 
   _stopPollingData() {
@@ -350,7 +363,7 @@ export class Dapp extends React.Component {
   // The next two methods just read from the contract and store the results
   // in the component state.
   async _updateBalance() {
-    const balance = ethers.utils.formatEther((await this._provider.getBalance(this.state.selectedAddress)).toString());
+    const balance = ethers.utils.formatEther((await this._provider.getBalance(this._userAddress)).toString());
     this.setState({ balance });
   }
 
@@ -367,11 +380,15 @@ export class Dapp extends React.Component {
   // This is an utility method that turns an RPC error into a human readable
   // message.
   _getRpcErrorMessage(error) {
-    if (error.data) {
-      return error.data.message;
-    }
+    const message =
+      (error.data && error.data.message) ||
+      error.reason ||
+      error.message ||
+      "Unknown error";
 
-    return error.message;
+    // Show only the contract's own reason when there is one
+    const revertReason = message.match(/reverted with reason string '(.+?)'/);
+    return revertReason ? revertReason[1] : message;
   }
 
   // This method resets the state
@@ -380,12 +397,17 @@ export class Dapp extends React.Component {
   }
 
   async _switchChain() {
-    const chainIdHex = `0x${HARDHAT_NETWORK_ID.toString(16)}`
-    await window.ethereum.request({
-      method: "wallet_switchEthereumChain",
-      params: [{ chainId: chainIdHex }],
-    });
-    await this._initialize(this.state.selectedAddress);
+    const chainIdHex = `0x${Number(HARDHAT_NETWORK_ID).toString(16)}`
+    try {
+      await window.ethereum.request({
+        method: "wallet_switchEthereumChain",
+        params: [{ chainId: chainIdHex }],
+      });
+    } catch (error) {
+      this.setState({ transactionError: error });
+      return;
+    }
+    this._initialize(this._userAddress);
   }
 
   // This method checks if the selected network is Localhost:8545
@@ -410,22 +432,32 @@ export class Dapp extends React.Component {
       // Get event data
       let contractAddress = events[i];
       let owner = await thisEvent.owner();
-      let ownerBalance = (await thisEvent.balances(owner)).toNumber();
+      let ownerBalance = (await thisEvent.balances(owner)).toString();
+      // Resale proceeds or overpayment this user can withdraw
+      let myBalance = (await thisEvent.balances(this._userAddress)).toString();
       let name = await thisEvent.name();
       let symbol = await thisEvent.symbol();
       let numTicketsLeft = (await thisEvent.numTicketsLeft()).toNumber();
-      let price = (await thisEvent.price()).toNumber();
+      let price = (await thisEvent.price()).toString();
       let canBeResold = await thisEvent.canBeResold();
+      let minResalePrice = (await thisEvent.minResalePrice()).toString();
+      let maxResalePrice = (await thisEvent.maxResalePrice()).toString();
       let royaltyPercent = (await thisEvent.royaltyPercent()).toNumber();
       let stage = await thisEvent.stage();
-      let myTickets = (await thisEvent.balanceOf(this.state.selectedAddress)).toNumber();
+      let myTickets = (await thisEvent.balanceOf(this._userAddress)).toNumber();
       let myTicketsID = [];
       let numTicketsSold = (await thisEvent.numTickets()).toNumber() - (await thisEvent.numTicketsLeft()).toNumber();
       // Get my tickets
       for (let j=0; j < numTicketsSold; j++) {
-        await thisEvent.ownerOf(j).then(() => {
-          myTicketsID.push(j);
-        })
+        try {
+          const ticketOwner = await thisEvent.ownerOf(j);
+          if (ticketOwner.toLowerCase() === this._userAddress.toLowerCase()) {
+            myTicketsID.push(j);
+          }
+        } catch (error) {
+          // Used tickets are burned and have no owner. Rethrow anything else.
+          if (error.code !== "CALL_EXCEPTION") throw error;
+        }
       }
       // Get all tickets
       let tickets = [];
@@ -433,7 +465,7 @@ export class Dapp extends React.Component {
         await thisEvent.tickets(j).then((ticket) => {
           tickets.push({
             "ticketID": j,
-            "resalePrice": ticket.resalePrice.toNumber(),
+            "resalePrice": ticket.resalePrice.toString(),
             "status": ticket.status,
           });
         })
@@ -458,7 +490,10 @@ export class Dapp extends React.Component {
         "price": price,
         "canBeResold": canBeResold,
         "royaltyPercent": royaltyPercent,
+        "minResalePrice": minResalePrice,
+        "maxResalePrice": maxResalePrice,
         "stage": stage,
+        "myBalance": myBalance,
         "myTicketsNum": myTickets,
         "myTicketsID": myTicketsID,
         "tickets": tickets,

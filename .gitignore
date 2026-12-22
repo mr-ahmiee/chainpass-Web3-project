@@ -4,3 +4,11 @@ node_modules
 #Hardhat files
 cache
 artifacts
+
+# Secrets and local settings
+.env
+.env.*
+!.env.example
+.vercel
+coverage
+coverage.json

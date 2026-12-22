@@ -65,10 +65,10 @@ const ERROR_CODE_TX_REJECTED_BY_USER = 4001;
 // you how to keep your Dapp and contract's state in sync,  and how to send a
 // transaction.
 export class CreateEvent extends React.Component {
-  async createEvent(numTickets, price, canBeResold, royaltyPercent, name, symbol) {
+  async createEvent(config) {
     try {
       this.props.dismissTransactionError();
-      const tx = await this.props.eventCreator.createEvent(numTickets, price, canBeResold, royaltyPercent, name, symbol);
+      const tx = await this.props.eventCreator.createEvent(config);
       this.props.setState({ txBeingSent: tx.hash });
       const receipt = await tx.wait();
 
@@ -97,14 +97,17 @@ export class CreateEvent extends React.Component {
           <form
             onSubmit={(e) => {
               e.preventDefault()
-              this.createEvent(
-                this.props.state.formNumTickets, 
-                this.props.state.formPrice, 
-                this.props.state.formCanBeResold, 
-                this.props.state.formRoyaltyPercent, 
-                this.props.state.formEventName, 
-                this.props.state.formEventSymbol
-              )
+              const canBeResold = this.props.state.formCanBeResold;
+              this.createEvent({
+                numTickets: this.props.state.formNumTickets,
+                price: this.props.state.formPrice,
+                canBeResold: canBeResold,
+                royaltyPercent: canBeResold ? this.props.state.formRoyaltyPercent : 0,
+                minResalePrice: canBeResold ? this.props.state.formMinResalePrice : 0,
+                maxResalePrice: canBeResold ? this.props.state.formMaxResalePrice : 0,
+                eventName: this.props.state.formEventName,
+                eventSymbol: this.props.state.formEventSymbol,
+              })
             }}
           >
             <Input
@@ -145,8 +148,8 @@ export class CreateEvent extends React.Component {
               id='price'
               type='number'
               size="md"
-              placeholder='Price'
-              onChange={(e) => this.props.setState({ formEventPrice: e.target.value })}
+              placeholder='Price (wei)'
+              onChange={(e) => this.props.setState({ formPrice: e.target.value })}
               mb="10px"
               _placeholder={{ color: 'gray.500' }}
               w="450px"
@@ -156,8 +159,8 @@ export class CreateEvent extends React.Component {
               _placeholder={{ color: 'gray.500' }}
               w="450px"
               h="40px"
-              onChange={(e) => this.props.setState({ formCanBeResold: e.target.value })}
-              value={this.props.state.formCanBeResold}
+              onChange={(value) => this.props.setState({ formCanBeResold: value === "true" })}
+              value={this.props.state.formCanBeResold.toString()}
               border="1px"
               borderRadius="5px"
               borderColor='gray.200'
@@ -172,21 +175,49 @@ export class CreateEvent extends React.Component {
                 >
                   Can tickets be resold?
                 </FormLabel>
-                <Radio mt="5px" value={true}>Yes</Radio>
-                <Radio mt="5px" value={false}>No</Radio>
+                <Radio mt="5px" value="true">Yes</Radio>
+                <Radio mt="5px" value="false">No</Radio>
               </Stack>
             </RadioGroup>
-            <Input
-              isRequired
-              id='royaltyPercent'
-              type='number'
-              size="md"
-              placeholder='Resale royalty (%)'
-              onChange={(e) => this.props.setState({ formRoyaltyPercent: e.target.value })}
-              mb="10px"
-              _placeholder={{ color: 'gray.500' }}
-              w="450px"
-            />
+            {this.props.state.formCanBeResold && (
+              <Box>
+                <Input
+                  isRequired
+                  id='royaltyPercent'
+                  type='number'
+                  size="md"
+                  placeholder='Resale royalty (%)'
+                  onChange={(e) => this.props.setState({ formRoyaltyPercent: e.target.value })}
+                  mb="10px"
+                  _placeholder={{ color: 'gray.500' }}
+                  w="450px"
+                />
+                <Input
+                  isRequired
+                  id='minResalePrice'
+                  type='number'
+                  min="0"
+                  size="md"
+                  placeholder='Minimum resale price (wei)'
+                  onChange={(e) => this.props.setState({ formMinResalePrice: e.target.value })}
+                  mb="10px"
+                  _placeholder={{ color: 'gray.500' }}
+                  w="450px"
+                />
+                <Input
+                  isRequired
+                  id='maxResalePrice'
+                  type='number'
+                  min="0"
+                  size="md"
+                  placeholder='Maximum resale price (wei)'
+                  onChange={(e) => this.props.setState({ formMaxResalePrice: e.target.value })}
+                  mb="10px"
+                  _placeholder={{ color: 'gray.500' }}
+                  w="450px"
+                />
+              </Box>
+            )}
           <Button 
             type='submit' 
             color={this.props.state.darkGreen}

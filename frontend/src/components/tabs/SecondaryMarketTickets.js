@@ -73,7 +73,7 @@ export class SecondaryMarketTickets extends React.Component {
       console.log("Before dismissTransactionError");
       this.props.dismissTransactionError();
       console.log("Before tx");
-      const tx = await event.contract.buyTicketFromUser(ticket.ticketID);
+      const tx = await event.contract.buyTicketFromUser(ticket.ticketID, { value: ticket.resalePrice });
       console.log("After tx");
       this.props.setState({ txBeingSent: tx.hash });
       const receipt = await tx.wait();
@@ -146,7 +146,7 @@ export class SecondaryMarketTickets extends React.Component {
   return (
   <TabPanel mt="15px" mb="15px" align="center">
     <Heading mb="25px">Secondary Market Tickets</Heading>
-    <SimpleGrid columns={4} spacing={10} mt="30px">
+    <SimpleGrid minChildWidth="20rem" spacing={10} mt="30px">
       { 
         this.props.state.events.map((event, indexEvent) => (
             event.tickets.map((ticket, indexTicket) => (
@@ -162,6 +162,7 @@ export class SecondaryMarketTickets extends React.Component {
                   <Text isTruncated fontWeight="bold" fontSize="xl" mb="7px"> Event {event.name}</Text>
                   <Text>Event: {event.name}</Text>
                   <Text>Ticket ID: {ticket.ticketID}</Text>
+                  <Text>Resale Price: {ticket.resalePrice} wei</Text>
                   <Button 
                     type='submit' 
                     color={this.props.state.darkGreen}

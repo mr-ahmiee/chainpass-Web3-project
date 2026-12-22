@@ -92,7 +92,7 @@ export class EntryGate extends React.Component {
   return (
     <TabPanel mt="15px" mb="15px" align="center">
       <Heading mb="25px">Entry Gate</Heading>
-      <SimpleGrid columns={4} spacing={10} mt="30px">
+      <SimpleGrid minChildWidth="20rem" spacing={10} mt="30px">
         { 
           this.props.state.events.map((event, index) => (
             event.myTicketsNum > 0 && event.stage === 2 &&
