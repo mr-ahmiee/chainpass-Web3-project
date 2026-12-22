@@ -482,6 +482,8 @@ contract Event is ERC721, ReentrancyGuard, AccessControl, EIP712 {
         if (_stage == Stages.Closed) {
             // Closing releases the ticket money, so it has to wait for the event
             require(block.timestamp >= details.eventDate, "Event has not started yet");
+            // An event made by the factory without a date could otherwise be closed at once
+            require(details.eventDate != 0 || factory.code.length == 0, "Set an event date first");
         }
         stage = _stage;
         if (stage == Stages.Cancelled) {

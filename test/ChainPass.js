@@ -102,6 +102,17 @@ describe("ChainPass", function () {
     });
   });
 
+  it("does not release money early for a factory event without a date", async function () {
+    const { factory, organizer, customer } = await loadFixture(setup);
+    await factory.connect(organizer).createEvent(config());
+    const all = await factory.getEvents();
+    const event = await ethers.getContractAt("Event", all[all.length - 1], organizer);
+    await event.setStage(ACTIVE);
+    await event.connect(customer).buyTicket({ value: PRICE });
+    await expect(event.setStage(CLOSED)).to.be.revertedWith("Set an event date first");
+    await expect(event.withdraw()).to.be.revertedWith("Event is not closed yet");
+  });
+
   describe("Gate check-in", function () {
     it("lets an authorised scanner redeem a ticket and records it", async function () {
       const { event, customer, scanner } = await loadFixture(gateOpen);

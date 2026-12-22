@@ -1,4 +1,5 @@
-// Deploys EventCreator and EventReader and saves their addresses and ABIs for the website.
+// Deploys mock USDT and the ChainPass ticket and escrow contract, then saves their
+// addresses and ABIs for the website and the server.
 //
 //   npx hardhat run scripts/deploy.js --network localhost
 //   npx hardhat run scripts/deploy.js --network sepolia
@@ -10,8 +11,11 @@ const CONTRACTS_DIR = path.join(__dirname, "..", "frontend", "src", "contracts")
 // DEPLOYMENTS_FILE lets the browser tests keep their addresses apart from yours
 const DEPLOYMENTS_FILE = process.env.DEPLOYMENTS_FILE || path.join(CONTRACTS_DIR, "deployments.json");
 
-// Platform share of each resale, in basis points (200 = 2%)
-const PLATFORM_FEE_BPS = Number(process.env.PLATFORM_FEE_BPS || 200);
+// In basis points: 100 = 1%
+const PLATFORM_FEE_BPS = Number(process.env.PLATFORM_FEE_BPS || 500);
+const RESALE_FEE_BPS = Number(process.env.RESALE_FEE_BPS || 200);
+// Shortest dispute window an event may use. Short on test networks, so the full flow can be shown.
+const MIN_DISPUTE_SECONDS = Number(process.env.MIN_DISPUTE_SECONDS || 600);
 
 // Only test networks. Mainnet is deliberately not allowed.
 const ALLOWED_CHAINS = { 31337: "Hardhat Local", 11155111: "Sepolia" };
@@ -29,45 +33,52 @@ async function main() {
   if (!deployer) {
     throw new Error("No deployer account. Set DEPLOYER_PRIVATE_KEY in .env (see .env.example).");
   }
-  const balance = await deployer.getBalance();
+  // The wallet that runs the ChainPass admin page
+  const admin = process.env.ADMIN_ADDRESS ? ethers.utils.getAddress(process.env.ADMIN_ADDRESS) : deployer.address;
   console.log(`Network:  ${ALLOWED_CHAINS[chainId]} (${chainId})`);
-  console.log(`Deployer: ${deployer.address} (${ethers.utils.formatEther(balance)} ETH)`);
+  console.log(`Deployer: ${deployer.address} (${ethers.utils.formatEther(await deployer.getBalance())} ETH)`);
 
-  const eventCreator = await deploy("EventCreator");
-  const eventReader = await deploy("EventReader");
+  const token = await deploy("MockUSDT");
+  const tickets = await deploy("ChainPassTickets", token.address, deployer.address, MIN_DISPUTE_SECONDS);
 
-  const feeTx = await eventCreator.contract.setPlatformFee(PLATFORM_FEE_BPS, deployer.address);
-  await feeTx.wait();
-  console.log(`Platform resale fee: ${PLATFORM_FEE_BPS / 100}%`);
+  const c = tickets.contract;
+  await (await c.setFees(PLATFORM_FEE_BPS, RESALE_FEE_BPS, admin)).wait();
+  await (await c.grantRole(await c.EVENT_MANAGER_ROLE(), admin)).wait();
+  await (await c.grantRole(await c.SETTLER_ROLE(), admin)).wait();
+  if (admin !== deployer.address) {
+    const adminRole = await c.DEFAULT_ADMIN_ROLE();
+    await (await c.grantRole(adminRole, admin)).wait();
+    await (await c.renounceRole(adminRole, deployer.address)).wait();
+  }
+  console.log(`Platform admin: ${admin}`);
+  console.log(`Fees: ${PLATFORM_FEE_BPS / 100}% of ticket sales, ${RESALE_FEE_BPS / 100}% of resales`);
 
-  save(chainId, eventCreator, eventReader);
+  save(chainId, token, tickets);
 }
 
-async function deploy(name) {
-  const contract = await (await ethers.getContractFactory(name)).deploy();
+async function deploy(name, ...args) {
+  const contract = await (await ethers.getContractFactory(name)).deploy(...args);
   const receipt = await contract.deployTransaction.wait();
   console.log(`${name}: ${contract.address}`);
   console.log(`  transaction ${receipt.transactionHash}, block ${receipt.blockNumber}, gas ${receipt.gasUsed}`);
-  return { contract, address: contract.address, receipt };
+  return { contract, address: contract.address, receipt, args };
 }
 
-function save(chainId, eventCreator, eventReader) {
+function save(chainId, token, tickets) {
   const deployments = fs.existsSync(DEPLOYMENTS_FILE) ? JSON.parse(fs.readFileSync(DEPLOYMENTS_FILE)) : {};
   deployments[chainId] = {
     network: ALLOWED_CHAINS[chainId],
-    eventCreator: eventCreator.address,
-    eventReader: eventReader.address,
-    transactions: {
-      eventCreator: eventCreator.receipt.transactionHash,
-      eventReader: eventReader.receipt.transactionHash,
-    },
-    block: eventCreator.receipt.blockNumber,
+    tickets: tickets.address,
+    token: token.address,
+    transactions: { tickets: tickets.receipt.transactionHash, token: token.receipt.transactionHash },
+    constructorArguments: { MockUSDT: token.args, ChainPassTickets: tickets.args },
+    block: token.receipt.blockNumber,
     deployedAt: new Date().toISOString(),
   };
   fs.writeFileSync(DEPLOYMENTS_FILE, JSON.stringify(deployments, null, 2) + "\n");
 
   // The website needs only the ABI, not the bytecode
-  for (const name of ["Event", "EventCreator", "EventReader"]) {
+  for (const name of ["ChainPassTickets", "MockUSDT"]) {
     const { abi } = artifacts.readArtifactSync(name);
     fs.writeFileSync(path.join(CONTRACTS_DIR, `${name}.json`), JSON.stringify({ contractName: name, abi }, null, 2) + "\n");
   }

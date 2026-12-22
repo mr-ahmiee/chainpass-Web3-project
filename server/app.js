@@ -1,0 +1,457 @@
+const crypto = require("crypto");
+const fs = require("fs");
+const http = require("http");
+const path = require("path");
+const { ethers } = require("ethers");
+const { ChainUnavailable, STATE, TICKETS_PER_EVENT, createChain } = require("./chain");
+const { checkPassword, createLimiter, createSessions, createStaffCode, hashPassword, hashStaffCode, seconds } = require("./auth");
+const { createGate } = require("./gate");
+const { createRate } = require("./rate");
+const { openDatabase } = require("./db");
+
+class HttpError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+const fail = (status, message) => {
+  throw new HttpError(status, message);
+};
+const check = (condition, message, status = 400) => condition || fail(status, message);
+
+// --- Input checks -----------------------------------------------------------
+
+const text = (value, name, max, min = 1) => {
+  check(typeof value === "string", `${name} is required.`);
+  const trimmed = value.trim();
+  check(trimmed.length >= min, min === 1 ? `${name} is required.` : `${name} needs at least ${min} characters.`);
+  check(trimmed.length <= max, `${name} is too long.`);
+  return trimmed;
+};
+const integer = (value, name, min, max) => {
+  check(Number.isSafeInteger(value) && value >= min && value <= max, `${name} is out of range.`);
+  return value;
+};
+// Token amounts travel as whole-number strings in the smallest unit, never as decimals
+const amount = (value, name, min = 1n) => {
+  check(typeof value === "string" && /^\d{1,24}$/.test(value) && BigInt(value) >= min && BigInt(value) < 2n ** 96n, `${name} is out of range.`);
+  return value;
+};
+const address = (value, name) => {
+  check(typeof value === "string" && ethers.utils.isAddress(value), `${name} must be a wallet address.`);
+  return ethers.utils.getAddress(value);
+};
+
+function readRequest(body) {
+  const imageURI = typeof body.imageURI === "string" ? body.imageURI.trim() : "";
+  check(imageURI === "" || (/^(https|ipfs):\/\/\S+$/.test(imageURI) && imageURI.length <= 500), "The banner link must start with https:// or ipfs://.");
+  const startsAt = integer(body.startsAt, "Start time", seconds() + 60, seconds() + 700 * 86400);
+  const checkInAt = integer(body.checkInAt, "Check-in time", seconds() + 60, startsAt);
+  const endsAt = integer(body.endsAt, "End time", startsAt + 60, startsAt + 60 * 86400);
+  const resale = body.canBeResold === true;
+  const minResalePrice = resale ? amount(body.minResalePrice, "Lowest resale price", 0n) : "0";
+  const maxResalePrice = resale ? amount(body.maxResalePrice, "Highest resale price") : "0";
+  check(BigInt(minResalePrice) <= BigInt(maxResalePrice), "The highest resale price must be at least the lowest.");
+  return {
+    details: {
+      name: text(body.name, "Title", 80),
+      description: text(body.description ?? "", "Description", 2000, 0),
+      venue: text(body.venue, "Venue", 200),
+      imageURI,
+      startsAt,
+    },
+    terms: {
+      price: amount(body.price, "Price"),
+      supply: integer(body.supply, "Number of tickets", 1, TICKETS_PER_EVENT - 1),
+      checkInAt, endsAt, minResalePrice, maxResalePrice,
+      royaltyBps: resale ? integer(body.royaltyBps, "Royalty", 0, 5000) : 0,
+    },
+    payout: address(body.payout, "Payout address"),
+  };
+}
+
+const payoutMessage = (request, config) =>
+  `ChainPass payout address\n\nI control ${request.payout} and want it to receive the money for event request ${request.ref}.\n\nNetwork: ${config.network} (${config.chainId})`;
+
+// --- App --------------------------------------------------------------------
+
+function createApp(config, overrides = {}) {
+  const db = overrides.db || openDatabase(config.database);
+  const chain = overrides.chain || createChain(config);
+  const sessions = createSessions(db, config.secureCookies);
+  const gate = createGate({ db, chain, config });
+  const getRate = overrides.getRate || createRate(db, { fixedRate: config.fixedPkrRate });
+  const loginLimit = createLimiter(10, 15 * 60 * 1000);
+  const addressLimit = createLimiter(60, 15 * 60 * 1000);
+  const roleCache = new Map();
+
+  const audit = (actor, action, detail) =>
+    db.run("INSERT INTO audit (actor, action, detail, at) VALUES (?, ?, ?, ?)", actor, action, detail ?? null, seconds());
+
+  // --- Who is asking
+
+  const organizer = (req) => {
+    const id = sessions.subject(req, "organizer");
+    const user = id && db.get("SELECT id, username FROM users WHERE id = ?", Number(id));
+    return user || fail(401, "Sign in to continue.");
+  };
+  const roles = async (wallet) => {
+    const saved = roleCache.get(wallet);
+    if (saved && Date.now() - saved.at < 60000) return saved.roles;
+    const current = await chain.roles(wallet);
+    roleCache.set(wallet, { at: Date.now(), roles: current });
+    return current;
+  };
+  const isPlatform = (r) => r.isManager || r.isSettler || r.isAdmin;
+  const admin = async (req) => {
+    const wallet = sessions.subject(req, "admin") || fail(401, "Sign in with an admin wallet.");
+    // Checked again on use, so removing a role on-chain ends access within a minute
+    check(isPlatform(await roles(wallet)), "This wallet is not a ChainPass admin.", 403);
+    return wallet;
+  };
+  const staff = (req) => {
+    const id = sessions.subject(req, "staff");
+    return (id && db.get("SELECT * FROM staff WHERE id = ? AND active = 1", Number(id))) || fail(401, "Enter your staff code to continue.");
+  };
+
+  // --- Shared reads
+
+  /** Joins on-chain events to their descriptions. The hash in the contract proves which request each event came from. */
+  async function linkedEvents() {
+    const events = await chain.events();
+    for (const event of events) {
+      db.run("UPDATE requests SET event_id = ?, status = 'live' WHERE details_hash = ? AND payout = ? AND event_id IS NULL",
+        event.id, event.detailsHash, event.payout);
+    }
+    return events;
+  }
+  const requestView = (row) => ({
+    id: row.id, ref: row.ref, details: JSON.parse(row.details), detailsHash: row.details_hash, terms: JSON.parse(row.terms),
+    payout: row.payout, payoutProof: row.payout_proof, status: row.status, reason: row.reason, eventId: row.event_id, createdAt: row.created_at,
+  });
+  const requestRow = (id, extra = "", ...args) =>
+    db.get(`SELECT * FROM requests WHERE id = ? ${extra}`, Number(id), ...args) || fail(404, "Event request not found.");
+
+  async function resaleHistory(eventId) {
+    let complete = true;
+    try {
+      const { logs, next } = await chain.resalesFrom(Number(db.meta("resaleBlock") || config.deployBlock || 0));
+      for (const { args, transactionHash, logIndex, blockNumber } of logs) {
+        db.run("INSERT INTO resales VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING", transactionHash, logIndex,
+          args.eventId.toNumber(), args.ticketId.toNumber(), args.seller, args.buyer, args.price.toString(), args.royalty.toString(), blockNumber);
+      }
+      db.setMeta("resaleBlock", next);
+    } catch (error) {
+      if (!(error instanceof ChainUnavailable)) throw error;
+      complete = false;
+    }
+    const rows = db.all("SELECT * FROM resales WHERE event_id = ? ORDER BY block DESC, log_index DESC LIMIT 200", eventId);
+    return { complete, sales: rows.map((r) => ({ ticketId: r.ticket_id, seller: r.seller, buyer: r.buyer, price: r.price, royalty: r.royalty, txHash: r.tx_hash })) };
+  }
+
+  const entryCount = (eventId) => db.get("SELECT COUNT(*) AS n FROM redemptions WHERE event_id = ?", eventId).n;
+
+  async function report(eventId) {
+    const [tickets, resales] = await Promise.all([chain.tickets(eventId), resaleHistory(eventId)]);
+    const entries = new Map(db.all("SELECT ticket_id, at FROM redemptions WHERE event_id = ?", eventId).map((r) => [r.ticket_id, r.at]));
+    return {
+      checkedIn: entries.size,
+      tickets: tickets.map((t) => {
+        const id = t.ticketId.toNumber();
+        return { id, owner: ethers.constants.AddressZero === t.owner ? null : t.owner, checkedInAt: entries.get(id) || null };
+      }),
+      resales,
+    };
+  }
+
+  // --- Routes
+
+  const routes = {
+    "GET /api/status": async () => ({ network: config.network, chainId: config.chainId, contract: config.contract, time: seconds() }),
+    "GET /api/rate": async () => ({ pkr: await getRate() }),
+
+    "GET /api/events": async () => {
+      await linkedEvents();
+      // Details stay as the exact text that was hashed, so the website can check them against the contract
+      return { events: db.all("SELECT event_id AS id, details FROM requests WHERE event_id IS NOT NULL") };
+    },
+    "GET /api/tickets/:id": async (req, { id }) => {
+      const row = db.get("SELECT details FROM requests WHERE event_id = ?", Math.floor(Number(id) / TICKETS_PER_EVENT)) || fail(404, "Ticket not found.");
+      const details = JSON.parse(row.details);
+      return { name: `${details.name}, ticket ${Number(id) % TICKETS_PER_EVENT}`, description: details.description, image: details.imageURI };
+    },
+
+    // Organizer accounts
+    "POST /api/organizer/register": async (req, _, body, res) => {
+      const username = text(body.username, "Username", 40, 3);
+      check(/^[\w.@-]+$/.test(username), "Use letters, numbers, dots, dashes or @ in the username.");
+      check(typeof body.password === "string" && body.password.length >= 10 && body.password.length <= 200, "The password needs at least 10 characters.");
+      const password = await hashPassword(body.password);
+      check(!db.get("SELECT 1 FROM users WHERE username = ?", username), "That username is taken.", 409);
+      const { lastInsertRowid } = db.run("INSERT INTO users (username, password, created_at) VALUES (?, ?, ?)", username, password, seconds());
+      sessions.start(res, "organizer", lastInsertRowid);
+      return { username };
+    },
+    "POST /api/organizer/login": async (req, _, body, res) => {
+      const username = String(body.username || "").trim();
+      check(loginLimit(`${req.ip}|${username.toLowerCase()}`), "Too many attempts. Wait 15 minutes and try again.", 429);
+      const user = db.get("SELECT * FROM users WHERE username = ?", username);
+      check(await checkPassword(String(body.password || "").slice(0, 200), user?.password), "The username or password is wrong.", 401);
+      sessions.start(res, "organizer", user.id);
+      return { username: user.username };
+    },
+    "POST /api/organizer/logout": async (req, _, body, res) => (sessions.end(req, res, "organizer"), {}),
+    "GET /api/organizer": async (req) => {
+      const user = organizer(req);
+      const rows = () => db.all("SELECT * FROM requests WHERE organizer_id = ? ORDER BY id DESC", user.id);
+      if (rows().some((r) => r.status === "pending")) await linkedEvents();
+      return { username: user.username, requests: rows().map((r) => ({ ...requestView(r), checkedIn: r.event_id ? entryCount(r.event_id) : 0 })) };
+    },
+    "POST /api/organizer/requests": async (req, _, body) => {
+      const user = organizer(req);
+      check(db.get("SELECT COUNT(*) AS n FROM requests WHERE organizer_id = ? AND status = 'pending'", user.id).n < 20, "You have too many pending requests.");
+      const { details, terms, payout } = readRequest(body);
+      const ref = crypto.randomBytes(6).toString("hex");
+      // The reference makes every hash unique, even for two events with the same description
+      const json = JSON.stringify({ ref, ...details });
+      const { lastInsertRowid } = db.run(
+        "INSERT INTO requests (organizer_id, ref, details, details_hash, terms, payout, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        user.id, ref, json, ethers.utils.id(json), JSON.stringify(terms), payout, seconds());
+      return requestView(requestRow(lastInsertRowid));
+    },
+    "GET /api/organizer/requests/:id/payout-message": async (req, { id }) =>
+      ({ message: payoutMessage(requestRow(id, "AND organizer_id = ?", organizer(req).id), config) }),
+    "POST /api/organizer/requests/:id/payout-proof": async (req, { id }, body) => {
+      const row = requestRow(id, "AND organizer_id = ?", organizer(req).id);
+      check(row.status === "pending", "This request is no longer pending.");
+      check(chain.messageSigner(payoutMessage(row, config), String(body.signature)) === row.payout, "That signature is not from the payout address.");
+      db.run("UPDATE requests SET payout_proof = 'Signed by the payout wallet' WHERE id = ?", row.id);
+      return requestView(requestRow(id));
+    },
+    "GET /api/organizer/events/:id/report": async (req, { id }) => {
+      const user = organizer(req);
+      db.get("SELECT 1 FROM requests WHERE event_id = ? AND organizer_id = ?", Number(id), user.id) || fail(404, "Event not found.");
+      return report(Number(id));
+    },
+
+    // Platform admin, signed in with a wallet that has an on-chain role
+    "POST /api/admin/challenge": async (req, _, body) => {
+      const wallet = address(body.address, "Wallet");
+      const nonce = crypto.randomBytes(16).toString("hex");
+      const message = `Sign in to ChainPass admin\n\nWallet: ${wallet}\nNetwork: ${config.network} (${config.chainId})\nCode: ${nonce}`;
+      db.run("DELETE FROM challenges WHERE expires_at < ?", seconds());
+      db.run("INSERT INTO challenges VALUES (?, ?, ?, ?)", nonce, message, wallet, seconds() + 300);
+      return { nonce, message };
+    },
+    "POST /api/admin/login": async (req, _, body, res) => {
+      const row = db.get("DELETE FROM challenges WHERE nonce = ? AND expires_at > ? RETURNING *", String(body.nonce), seconds());
+      check(row && chain.messageSigner(row.message, String(body.signature)) === row.address, "The signature could not be checked. Try again.", 401);
+      roleCache.delete(row.address);
+      const current = await roles(row.address);
+      check(isPlatform(current), "This wallet is not a ChainPass admin.", 403);
+      sessions.start(res, "admin", row.address);
+      audit(row.address, "sign in");
+      return { address: row.address, roles: current };
+    },
+    "POST /api/admin/logout": async (req, _, body, res) => (sessions.end(req, res, "admin"), {}),
+    "GET /api/admin": async (req) => {
+      const wallet = await admin(req);
+      await linkedEvents();
+      const rows = db.all("SELECT requests.*, users.username FROM requests JOIN users ON users.id = organizer_id ORDER BY requests.id DESC");
+      const reports = db.all("SELECT event_id, ticket_id, owner, message, at FROM reports ORDER BY id DESC LIMIT 200");
+      return {
+        address: wallet, roles: await roles(wallet),
+        requests: rows.map((r) => ({
+          ...requestView(r), organizer: r.username, checkedIn: r.event_id ? entryCount(r.event_id) : 0,
+          reports: reports.filter((p) => p.event_id === r.event_id).map((p) => ({ ticketId: p.ticket_id, owner: p.owner, message: p.message, at: p.at })),
+        })),
+      };
+    },
+    "POST /api/admin/requests/:id/confirm-payout": async (req, { id }, body) => {
+      const wallet = await admin(req);
+      const row = requestRow(id, "AND status = 'pending'");
+      const note = text(body.note, "How you checked the address", 200, 10);
+      db.run("UPDATE requests SET payout_proof = ? WHERE id = ?", `Confirmed by ChainPass: ${note}`, row.id);
+      audit(wallet, "confirm payout", `Request ${row.ref}, ${row.payout}: ${note}`);
+      return requestView(requestRow(id));
+    },
+    "POST /api/admin/requests/:id/reject": async (req, { id }, body) => {
+      const wallet = await admin(req);
+      const row = requestRow(id, "AND status = 'pending'");
+      const reason = text(body.reason, "Reason", 300);
+      db.run("UPDATE requests SET status = 'rejected', reason = ? WHERE id = ? AND status = 'pending'", reason, row.id);
+      audit(wallet, "reject request", `${row.ref}: ${reason}`);
+      return requestView(requestRow(id));
+    },
+    "GET /api/admin/events/:id/staff": async (req, { id }) => {
+      await admin(req);
+      return { staff: db.all("SELECT id, name, created_at AS createdAt FROM staff WHERE event_id = ? AND active = 1 ORDER BY id", Number(id)) };
+    },
+    "POST /api/admin/events/:id/staff": async (req, { id }, body) => {
+      const wallet = await admin(req);
+      const name = text(body.name, "Name", 60);
+      check((await chain.events()).some((e) => e.id === Number(id)), "Event not found.", 404);
+      const code = createStaffCode();
+      db.run("INSERT INTO staff (event_id, name, code_hash, created_at) VALUES (?, ?, ?, ?)", Number(id), name, hashStaffCode(code), seconds());
+      audit(wallet, "add gate staff", `Event ${id}: ${name}`);
+      // Shown once. Only its hash is stored.
+      return { code };
+    },
+    "POST /api/admin/staff/:id/remove": async (req, { id }) => {
+      const wallet = await admin(req);
+      const row = db.get("UPDATE staff SET active = 0 WHERE id = ? RETURNING name, event_id", Number(id)) || fail(404, "Staff member not found.");
+      db.run("DELETE FROM sessions WHERE kind = 'staff' AND subject = ?", String(Number(id)));
+      audit(wallet, "remove gate staff", `Event ${row.event_id}: ${row.name}`);
+      return {};
+    },
+    "GET /api/admin/events/:id/report": async (req, { id }) => (await admin(req), report(Number(id))),
+    "GET /api/admin/events/:id/scans": async (req, { id }) => {
+      await admin(req);
+      return {
+        scans: db.all(`SELECT scans.id, staff.name AS staff, ticket_id AS ticketId, result, reason, at FROM scans JOIN staff ON staff.id = staff_id
+          WHERE scans.event_id = ? ORDER BY scans.id DESC LIMIT 200`, Number(id)),
+      };
+    },
+    "GET /api/admin/audit": async (req) => (await admin(req), { audit: db.all("SELECT * FROM audit ORDER BY id DESC LIMIT 200") }),
+
+    // Gate staff, signed in with a code for one event
+    "POST /api/gate/login": async (req, _, body, res) => {
+      const row = db.get("SELECT * FROM staff WHERE code_hash = ? AND active = 1", hashStaffCode(body.code || "")) || fail(401, "That staff code is not valid.");
+      sessions.start(res, "staff", row.id);
+      return { eventId: row.event_id, name: row.name };
+    },
+    "POST /api/gate/logout": async (req, _, body, res) => (sessions.end(req, res, "staff"), {}),
+    "GET /api/gate": async (req) => {
+      const row = staff(req);
+      const recent = db.all(`SELECT ticket_id AS ticketId, at, staff_id = ? AS mine FROM redemptions WHERE event_id = ? ORDER BY at DESC, ticket_id DESC LIMIT 8`, row.id, row.event_id);
+      return { eventId: row.event_id, name: row.name, checkedIn: entryCount(row.event_id), recent: recent.map((r) => ({ ...r, mine: r.mine === 1 })) };
+    },
+    "POST /api/gate/scan": async (req, _, body) => {
+      const row = staff(req);
+      check(typeof body.code === "string" && body.code.length < 1000, "The QR code is missing.");
+      check(/^[0-9a-f-]{16,64}$/i.test(body.scanId || ""), "The scan reference is missing.");
+      return gate.scan(body.code, body.scanId, row);
+    },
+    "POST /api/entry-status": async (req, _, body) => gate.status(body.code),
+
+    // Resale listings: signed messages, no transaction
+    "GET /api/listings": async () => {
+      const rows = db.all("SELECT * FROM listings WHERE expiry > ?", seconds() + 30);
+      const events = new Map((await chain.events()).map((e) => [e.id, e]));
+      const now = rows.length ? await chain.now() : 0;
+      const open = rows.filter((r) => events.get(r.event_id)?.state === STATE.ACTIVE && now < events.get(r.event_id).checkInAt);
+      const tickets = new Map();
+      await Promise.all([...new Set(open.map((r) => r.event_id))].map(async (id) => (await chain.tickets(id)).forEach((t) => tickets.set(t.ticketId.toNumber(), t))));
+      const live = open.filter((r) => tickets.get(r.ticket_id)?.owner === r.seller && tickets.get(r.ticket_id).listingNonce.toString() === r.nonce);
+      return { listings: live.map((r) => ({ ticketId: r.ticket_id, eventId: r.event_id, seller: r.seller, price: r.price, nonce: r.nonce, expiry: r.expiry, signature: r.signature })) };
+    },
+    "POST /api/listings": async (req, _, body) => {
+      const listing = {
+        ticketId: integer(body.ticketId, "Ticket", TICKETS_PER_EVENT, Number.MAX_SAFE_INTEGER),
+        price: amount(body.price, "Price"), nonce: amount(body.nonce, "Listing number", 0n),
+        expiry: integer(body.expiry, "Expiry", seconds() + 60, seconds() + 30 * 86400),
+      };
+      const eventId = Math.floor(listing.ticketId / TICKETS_PER_EVENT);
+      const [event, owner, nonce, now] = await Promise.all([chain.event(eventId), chain.ownerOf(listing.ticketId), chain.listingNonce(listing.ticketId), chain.now()]);
+      check(event.state === STATE.ACTIVE && now < event.checkInAt, "Resale is closed for this event.");
+      check(event.maxResalePrice.gte(listing.price) && event.minResalePrice.lte(listing.price), "The price is outside the allowed range.");
+      check(nonce.eq(listing.nonce), "This listing is out of date. Try again.");
+      check(owner && chain.listingSigner(listing, String(body.signature)) === owner, "The listing was not signed by the ticket owner.", 403);
+      db.run(`INSERT INTO listings VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (ticket_id) DO UPDATE SET
+        seller = excluded.seller, price = excluded.price, nonce = excluded.nonce, expiry = excluded.expiry, signature = excluded.signature, created_at = excluded.created_at`,
+        listing.ticketId, eventId, owner, listing.price, listing.nonce, listing.expiry, String(body.signature), seconds());
+      return {};
+    },
+
+    // Problems reported by ticket owners, for the dispute window
+    "POST /api/reports": async (req, _, body) => {
+      const ticketId = integer(body.ticketId, "Ticket", TICKETS_PER_EVENT, Number.MAX_SAFE_INTEGER);
+      const message = text(body.message, "Description", 500, 10);
+      const owner = await chain.ownerOf(ticketId);
+      const signed = `ChainPass problem report\n\nTicket: ${ticketId}\nNetwork: ${config.chainId}\n\n${message}`;
+      check(owner && chain.messageSigner(signed, String(body.signature)) === owner, "Only the ticket owner can report a problem.", 403);
+      db.run(`INSERT INTO reports (event_id, ticket_id, owner, message, at) VALUES (?, ?, ?, ?, ?)
+        ON CONFLICT (ticket_id) DO UPDATE SET owner = excluded.owner, message = excluded.message, at = excluded.at`,
+        Math.floor(ticketId / TICKETS_PER_EVENT), ticketId, owner, message, seconds());
+      return {};
+    },
+  };
+
+  const compiled = Object.entries(routes).map(([key, handler]) => {
+    const [method, route] = key.split(" ");
+    return { method, handler, pattern: new RegExp(`^${route.replace(":id", "(?<id>\\d{1,15})")}$`) };
+  });
+
+  async function handleApi(req, res, pathname) {
+    const route = compiled.find((r) => r.method === req.method && r.pattern.test(pathname));
+    if (!route) fail(404, "Not found.");
+    // Browsers cannot send JSON across sites without permission, which this server never gives
+    if (req.method === "POST") check((req.headers["content-type"] || "").startsWith("application/json"), "Send JSON.", 415);
+    if (/login|register|challenge/.test(pathname)) check(addressLimit(req.ip), "Too many attempts. Wait 15 minutes and try again.", 429);
+    const body = req.method === "POST" ? await readJson(req) : undefined;
+    return route.handler(req, { ...route.pattern.exec(pathname).groups }, body, res);
+  }
+
+  const server = http.createServer(async (req, res) => {
+    req.ip = req.socket.remoteAddress;
+    try {
+      const { pathname } = new URL(req.url, "http://localhost");
+      if (!pathname.startsWith("/api/") && pathname !== "/api") return serveWebsite(config.website, pathname, res);
+      send(res, 200, await handleApi(req, res, pathname));
+    } catch (error) {
+      if (error instanceof HttpError) return send(res, error.status, { error: error.message });
+      if (error instanceof ChainUnavailable) return send(res, 503, { error: `${config.network} could not be reached. Try again.` });
+      if (error.refusal) return send(res, 404, { error: error.message });
+      console.error(error);
+      send(res, 500, { error: "Something went wrong on the server." });
+    }
+  });
+  server.on("close", () => db.close());
+  return server;
+}
+
+function send(res, status, body) {
+  if (res.headersSent) return;
+  res.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
+  res.end(JSON.stringify(body));
+}
+
+async function readJson(req) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    check(size <= 32768, "The request is too large.", 413);
+    chunks.push(chunk);
+  }
+  try {
+    const body = JSON.parse(Buffer.concat(chunks).toString() || "{}");
+    if (body && typeof body === "object" && !Array.isArray(body)) return body;
+  } catch (_) {}
+  return fail(400, "The request could not be read.");
+}
+
+// --- Website files, when frontend/build exists ------------------------------
+
+const TYPES = {
+  ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml",
+  ".png": "image/png", ".jpg": "image/jpeg", ".ico": "image/x-icon", ".woff2": "font/woff2", ".txt": "text/plain",
+};
+const { headers: SECURITY_HEADERS } = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "frontend", "vercel.json"))).headers[0];
+
+function serveWebsite(root, pathname, res) {
+  let file = path.join(root, decodeURIComponent(pathname));
+  if (!file.startsWith(path.resolve(root))) return send(res, 404, { error: "Not found." });
+  if (!path.extname(file)) file = path.join(root, "index.html");
+  fs.readFile(file, (error, data) => {
+    if (error) return send(res, 404, { error: "Not found." });
+    // Local development talks to a blockchain on http, which the production policy does not allow
+    const local = "connect-src 'self' https: http://127.0.0.1:8545 http://127.0.0.1:8546";
+    for (const { key, value } of SECURITY_HEADERS) res.setHeader(key, value.replace("connect-src 'self' https:", local));
+    res.writeHead(200, { "Content-Type": TYPES[path.extname(file)] || "application/octet-stream" });
+    res.end(data);
+  });
+}
+
+module.exports = { createApp };

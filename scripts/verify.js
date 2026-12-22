@@ -4,7 +4,10 @@ const fs = require("fs");
 const path = require("path");
 
 const API = "https://api.etherscan.io/v2/api";
-const SOURCES = { EventCreator: "contracts/Event.sol", EventReader: "contracts/EventReader.sol" };
+const CONTRACTS = {
+  MockUSDT: { source: "contracts/MockUSDT.sol", key: "token" },
+  ChainPassTickets: { source: "contracts/ChainPassTickets.sol", key: "tickets" },
+};
 
 async function main() {
   const apikey = process.env.ETHERSCAN_API_KEY;
@@ -14,13 +17,15 @@ async function main() {
   const deployment = JSON.parse(fs.readFileSync(file))[chainId];
   if (chainId !== 11155111 || !deployment) throw new Error("No Sepolia deployment found.");
 
-  for (const [name, source] of Object.entries(SOURCES)) {
-    const address = deployment[name[0].toLowerCase() + name.slice(1)];
+  for (const [name, { source, key }] of Object.entries(CONTRACTS)) {
+    const address = deployment[key];
+    const { interface: abi } = await ethers.getContractFactory(name);
+    const constructorArguments = abi.encodeDeploy(deployment.constructorArguments[name]).slice(2);
     const build = await artifacts.getBuildInfo(`${source}:${name}`);
     const guid = await call(chainId, apikey, {
       module: "contract", action: "verifysourcecode", codeformat: "solidity-standard-json-input",
       contractaddress: address, contractname: `${source}:${name}`,
-      compilerversion: `v${build.solcLongVersion}`, sourceCode: JSON.stringify(build.input),
+      compilerversion: `v${build.solcLongVersion}`, sourceCode: JSON.stringify(build.input), constructorArguements: constructorArguments,
     });
     if (/already verified/i.test(guid)) { console.log(`${name}: already verified`); continue; }
     let status;
@@ -33,6 +38,7 @@ async function main() {
 }
 
 async function call(chainid, apikey, params) {
+  // "constructorArguements" is how Etherscan spells this field
   const response = await fetch(`${API}?chainid=${chainid}`, {
     method: "POST", body: new URLSearchParams({ apikey, ...params }),
   });

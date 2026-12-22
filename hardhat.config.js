@@ -9,9 +9,17 @@ const { SEPOLIA_RPC_URL, DEPLOYER_PRIVATE_KEY } = process.env;
 /** @type import('hardhat/config').HardhatUserConfig */
 module.exports = {
   solidity: {
-    version: "0.8.17",
-    // Optimized for size: EventCreator embeds Event and must stay under 24576 bytes
-    settings: { optimizer: { enabled: true, runs: 1 }, viaIR: true },
+    compilers: [
+      // Earlier ETH contracts: optimized for size, because EventCreator embeds Event
+      { version: "0.8.17", settings: { optimizer: { enabled: true, runs: 1 }, viaIR: true } },
+    ],
+    overrides: {
+      // Used for every purchase, so optimized for cheap calls
+      "contracts/ChainPassTickets.sol": {
+        version: "0.8.17",
+        settings: { optimizer: { enabled: true, runs: 1000 }, viaIR: true },
+      },
+    },
   },
   networks: {
     localhost: { url: process.env.LOCAL_RPC_URL || "http://127.0.0.1:8545" },
