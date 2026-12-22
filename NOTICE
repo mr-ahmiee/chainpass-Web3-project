@@ -1,0 +1,9 @@
+ChainPass
+Copyright (c) 2026 Ahmed Hassan and Abdul Sami (modifications)
+
+ChainPass is a modified version of mgysel/nft-ticketing ("TicketChain"),
+https://github.com/mgysel/nft-ticketing, used under the MIT License. That project
+is based on the Nomic Foundation Hardhat boilerplate. See LICENSE.
+
+Main changes: hardened resale, refund and transfer rules; event details; gate
+staff roles; signed QR check-in; platform fee; new ChainPass website.

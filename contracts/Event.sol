@@ -2,6 +2,10 @@
 pragma solidity >=0.7.0 <0.9.0;
 import "@openzeppelin/contracts/token/ERC721/ERC721.sol";
 import "@openzeppelin/contracts/security/ReentrancyGuard.sol";
+import "@openzeppelin/contracts/access/AccessControl.sol";
+import "@openzeppelin/contracts/access/Ownable.sol";
+import "@openzeppelin/contracts/utils/cryptography/EIP712.sol";
+import "@openzeppelin/contracts/utils/cryptography/SignatureChecker.sol";
 
 /// @notice Settings of an event, fixed when it is created. Prices are in wei.
 struct EventConfig {
@@ -17,29 +21,69 @@ struct EventConfig {
     string eventSymbol;
 }
 
+/// @notice Public description of an event. Never put personal data here: it is permanent and public.
+struct EventDetails {
+    string description;
+    string venue;
+    string imageURI;
+    // Start of the event, in seconds since 1970
+    uint eventDate;
+}
+
 /// @title Factory Contract to create events
-contract EventCreator {
+/// @dev The contract owner is the platform and can only set the fee for future events
+contract EventCreator is Ownable {
+
+    // Highest platform fee that can ever be set: 10%
+    uint public constant MAX_PLATFORM_FEE_BPS = 1000;
+
+    // Share of each resale paid to the platform, in basis points (100 = 1%)
+    uint public platformFeeBps;
+    address public platformFeeRecipient = msg.sender;
 
     // Created events
     Event[] public events;
 
     // EVENTS
     event CreateEvent(address _creator, address _event);
+    event PlatformFeeChanged(uint feeBps, address recipient);
 
     /**
      * @notice Creates Events
      * @param _config Ticket supply, prices, resale rules and names of the event
      */
     function createEvent(EventConfig calldata _config) external returns(address newEvent) {
+        return address(_create(_config));
+    }
 
+    /**
+     * @notice Creates an event together with its public description
+     * @param _config Ticket supply, prices, resale rules and names of the event
+     * @param _details Description, venue, image and date of the event
+     */
+    function createEventWithDetails(EventConfig calldata _config, EventDetails calldata _details)
+            external returns(address newEvent) {
+        Event e = _create(_config);
+        e.setDetails(_details);
+        return address(e);
+    }
+
+    /// @notice Set the resale fee for events created from now on. Existing events keep their fee.
+    function setPlatformFee(uint _feeBps, address _recipient) external onlyOwner {
+        require(_feeBps <= MAX_PLATFORM_FEE_BPS, "Platform fee is too high");
+        require(_recipient != address(0), "Fee recipient is required");
+        platformFeeBps = _feeBps;
+        platformFeeRecipient = _recipient;
+        emit PlatformFeeChanged(_feeBps, _recipient);
+    }
+
+    function _create(EventConfig calldata _config) private returns(Event e) {
         // Create a new Event smart contract
-        Event e = new Event(msg.sender, _config);
+        e = new Event(msg.sender, _config);
+        e.setPlatformFee(platformFeeBps, platformFeeRecipient);
         events.push(e);
 
-        // Store/return event address
         emit CreateEvent(msg.sender, address(e));
-
-        return address(e);
     }
 
     // Returns array of all events
@@ -54,7 +98,25 @@ contract EventCreator {
 }
 
 /// @title Contract to mint tickets of an event
-contract Event is ERC721, ReentrancyGuard {
+contract Event is ERC721, ReentrancyGuard, AccessControl, EIP712 {
+    /// Gate staff allowed to redeem tickets of this event. Granted by the organizer.
+    bytes32 public constant SCANNER_ROLE = keccak256("SCANNER_ROLE");
+
+    /// What a ticket holder signs to create an entry QR code. The EIP-712 domain
+    /// adds the chain ID and this contract, so a QR works for one event only.
+    bytes32 public constant TICKET_ENTRY_TYPEHASH =
+        keccak256("TicketEntry(uint256 ticketId,uint256 nonce,uint256 expiry)");
+
+    /// Longest time a QR code may stay valid
+    uint public constant MAX_QR_LIFETIME = 10 minutes;
+
+    struct CheckIn {
+        address holder;
+        // Zero when the holder gave up the ticket without a gate check
+        address scanner;
+        uint time;
+    }
+
     /// Control Event Status at a granular level
     enum Stages { Prep, Active, CheckinOpen, Cancelled, Closed }
     // Stages public stage = Stages.Prep;
@@ -106,6 +168,27 @@ contract Event is ERC721, ReentrancyGuard {
     mapping(address => bool) public isUserRefund;
     mapping(uint => address) public registeredBuyers;
 
+    // public description
+    EventDetails public details;
+
+    // contract that created this event
+    address private immutable factory;
+    uint public immutable createdAtBlock;
+
+    // platform share of resales, fixed when the event is created
+    uint public platformFeeBps;
+    address public platformFeeRecipient;
+
+    // redemption records and used QR codes
+    mapping(uint => CheckIn) public checkIns;
+    mapping(bytes32 => bool) public usedEntryCodes;
+    uint public numCheckedIn;
+
+    // resale totals
+    uint public resaleCount;
+    uint public resaleVolume;
+    uint public resaleRoyalties;
+
     // True only while buyTicketFromUser moves a ticket, see _beforeTokenTransfer
     bool private saleTransferAllowed;
 
@@ -118,15 +201,23 @@ contract Event is ERC721, ReentrancyGuard {
     event TicketSold(address contractAddress, string eventName, address buyer, uint ticketID);
     event TicketUsed(address contractAddress, uint ticketID, string eventName);
     event StageChanged(Stages stage);
+    event DetailsChanged(string venue, uint eventDate);
+    event TicketResold(uint indexed ticketID, address indexed seller, address indexed buyer, uint price, uint royalty, uint platformFee);
+    event TicketRedeemed(uint indexed ticketID, address indexed holder, address indexed scanner, uint time);
 
     // Creates a new Event Contract
-    constructor(address _owner, EventConfig memory _config) ERC721(_config.eventName, _config.eventSymbol) {
+    constructor(address _owner, EventConfig memory _config) ERC721(_config.eventName, _config.eventSymbol)
+            EIP712("ChainPass", "1") {
         // Check valid constructor arguments
         require(_config.royaltyPercent <= 100, "Royalty cannot exceed 100%");
         // Number of tickets must be greater than 0
         require(_config.numTickets > 0, "Need at least one ticket");
         require(_config.minResalePrice <= _config.maxResalePrice, "Minimum resale price is above maximum");
         
+        factory = msg.sender;
+        createdAtBlock = block.number;
+        // The organizer can add and remove gate staff
+        _grantRole(DEFAULT_ADMIN_ROLE, _owner);
         owner = payable(_owner);
         numTicketsLeft = _config.numTickets;
         numTickets = _config.numTickets;
@@ -181,44 +272,102 @@ contract Event is ERC721, ReentrancyGuard {
             uint amount = msg.value - ticketPrice;
             balances[msg.sender] += amount;
         }
-        // calc amount to pay after royalty
+        // calc amount to pay after royalty and platform fee; rounding favors the seller
         uint royalty = (royaltyPercent * ticketPrice) / 100;
-        uint priceToPay = ticketPrice - royalty;
+        uint platformFee = (platformFeeBps * ticketPrice) / 10000;
+        uint priceToPay = ticketPrice - royalty - platformFee;
 
         address seller = ownerOf(ticketID);
         // store balances for seller and owner to withdraw later
         balances[seller] += priceToPay;
         balances[owner] += royalty;
+        if (platformFee > 0) {
+            balances[platformFeeRecipient] += platformFee;
+        }
+
+        resaleCount++;
+        resaleVolume += ticketPrice;
+        resaleRoyalties += royalty;
 
         // Finish all state changes before the transfer calls the buyer
         tickets[ticketID].status = TicketStatus.Valid;
         delete registeredBuyers[ticketID];
         emit TicketSold(address(this), name(), msg.sender, ticketID);
+        emit TicketResold(ticketID, seller, msg.sender, ticketPrice, royalty, platformFee);
 
         saleTransferAllowed = true;
         _safeTransfer(seller, msg.sender, ticketID, "");
     }
     
     /**
-     * @notice Mark ticket as used
-     * @dev Only a valid buyer can mark ticket as used
+     * @notice Give up your own ticket at check-in
+     * @dev This does not admit anyone: gate staff only admit after redeemTicket
      * @param ticketID ticket ID of ticket
      */
     function setTicketToUsed(uint ticketID) public requiredStage(Stages.CheckinOpen)
                                                                     ownsTicket(ticketID) {
         // A ticket still listed for sale can be used by its owner
+        _useTicket(ticketID, msg.sender, address(0));
+    }
+
+    /**
+     * @notice Check in a ticket at the gate. Works once per ticket.
+     * @dev Only gate staff of this event, with a fresh QR signed by the current holder
+     * @param ticketID ticket ID of ticket
+     * @param nonce random number from the QR code
+     * @param expiry time the QR code expires
+     * @param signature holder's EIP-712 signature from the QR code
+     */
+    function redeemTicket(uint ticketID, uint nonce, uint expiry, bytes calldata signature)
+            external onlyRole(SCANNER_ROLE) {
+        address holder = verifyEntry(ticketID, nonce, expiry, signature);
+
+        usedEntryCodes[entryDigest(ticketID, nonce, expiry)] = true;
+        numCheckedIn++;
+        _useTicket(ticketID, holder, msg.sender);
+
+        emit TicketRedeemed(ticketID, holder, msg.sender, block.timestamp);
+    }
+
+    /**
+     * @notice Check a QR code without redeeming the ticket. Reverts with the reason if it is not valid.
+     * @return holder current owner of the ticket
+     */
+    function verifyEntry(uint ticketID, uint nonce, uint expiry, bytes calldata signature)
+            public view requiredStage(Stages.CheckinOpen) returns (address holder) {
+        require(ticketID < tickets.length, "Ticket does not exist");
         require(tickets[ticketID].status != TicketStatus.Used, "Ticket already used");
-    
+        require(block.timestamp <= expiry, "QR code has expired");
+        require(expiry <= block.timestamp + MAX_QR_LIFETIME, "QR code lifetime is too long");
+
+        bytes32 digest = entryDigest(ticketID, nonce, expiry);
+        require(!usedEntryCodes[digest], "QR code already used");
+
+        // A previous owner's QR fails here, because the current owner must have signed
+        holder = ownerOf(ticketID);
+        require(SignatureChecker.isValidSignatureNow(holder, digest, signature),
+            "QR code was not signed by the ticket owner");
+    }
+
+    /// @notice EIP-712 digest a ticket holder signs for entry
+    function entryDigest(uint ticketID, uint nonce, uint expiry) public view returns (bytes32) {
+        return _hashTypedDataV4(keccak256(abi.encode(TICKET_ENTRY_TYPEHASH, ticketID, nonce, expiry)));
+    }
+
+    function _useTicket(uint ticketID, address holder, address scanner) private {
+        require(tickets[ticketID].status != TicketStatus.Used, "Ticket already used");
+
         // Ticket is valid so mark it as used
         tickets[ticketID].status = TicketStatus.Used;
         numTicketsUsed++;
+        checkIns[ticketID] = CheckIn(holder, scanner, block.timestamp);
 
         // Burn the Token
         _burn(ticketID); 
         
         // Raise event which Gate Management system can consume then
         emit TicketUsed(address(this), ticketID, name());
-	}
+    }
 
     /**
      * @notice List a ticket for resale
@@ -318,6 +467,10 @@ contract Event is ERC721, ReentrancyGuard {
      */
     function setStage(Stages _stage) public onlyOwner returns (Stages) {
         require(stage != Stages.Cancelled && stage != Stages.Closed, "Event is already cancelled or closed");
+        if (_stage == Stages.Closed) {
+            // Closing releases the ticket money, so it has to wait for the event
+            require(block.timestamp >= details.eventDate, "Event has not started yet");
+        }
         stage = _stage;
         if (stage == Stages.Cancelled) {
             isCancelled = true;
@@ -326,6 +479,36 @@ contract Event is ERC721, ReentrancyGuard {
         }
         emit StageChanged(stage);
         return stage;
+    }
+
+    /**
+     * @notice Set or change the public description of the event
+     * @dev Once sales open the event can be postponed but not moved earlier
+     */
+    function setDetails(EventDetails calldata _details) external {
+        require(msg.sender == owner || (msg.sender == factory && details.eventDate == 0),
+            "Only the organizer can do this");
+        require(stage == Stages.Prep || stage == Stages.Active, "Not allowed at this event stage");
+        require(_details.eventDate > block.timestamp, "Event date must be in the future");
+        require(stage == Stages.Prep || _details.eventDate >= details.eventDate,
+            "Event cannot be moved earlier after sales open");
+        require(bytes(_details.description).length <= 1000 && bytes(_details.venue).length <= 200
+            && bytes(_details.imageURI).length <= 500, "Event details are too long");
+
+        details = _details;
+        emit DetailsChanged(_details.venue, _details.eventDate);
+    }
+
+    /// @dev Called once by the factory when the event is created
+    function setPlatformFee(uint _feeBps, address _recipient) external {
+        require(msg.sender == factory && platformFeeRecipient == address(0), "Platform fee is already set");
+        require(royaltyPercent * 100 + _feeBps <= 10000, "Royalty plus platform fee exceeds 100%");
+        platformFeeBps = _feeBps;
+        platformFeeRecipient = _recipient;
+    }
+
+    function supportsInterface(bytes4 interfaceId) public view override(ERC721, AccessControl) returns (bool) {
+        return super.supportsInterface(interfaceId);
     }
 
     /**

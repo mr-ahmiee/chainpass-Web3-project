@@ -1,64 +1,80 @@
-// This is a script for deploying your contracts. You can adapt it to deploy
-// yours, or create new ones.
+// Deploys EventCreator and EventReader and saves their addresses and ABIs for the website.
+//
+//   npx hardhat run scripts/deploy.js --network localhost
+//   npx hardhat run scripts/deploy.js --network sepolia
 
+const fs = require("fs");
 const path = require("path");
 
+const CONTRACTS_DIR = path.join(__dirname, "..", "frontend", "src", "contracts");
+const DEPLOYMENTS_FILE = path.join(CONTRACTS_DIR, "deployments.json");
+
+// Platform share of each resale, in basis points (200 = 2%)
+const PLATFORM_FEE_BPS = Number(process.env.PLATFORM_FEE_BPS || 200);
+
+// Only test networks. Mainnet is deliberately not allowed.
+const ALLOWED_CHAINS = { 31337: "Hardhat Local", 11155111: "Sepolia" };
+
 async function main() {
-  // This is just a convenience check
+  const { chainId } = await ethers.provider.getNetwork();
   if (network.name === "hardhat") {
-    console.warn(
-      "You are trying to deploy a contract to the Hardhat Network, which" +
-        "gets automatically created and destroyed every time. Use the Hardhat" +
-        " option '--network localhost'"
-    );
+    throw new Error("Use --network localhost or --network sepolia: the in-memory network is deleted when this script ends.");
+  }
+  if (!ALLOWED_CHAINS[chainId]) {
+    throw new Error(`Refusing to deploy to chain ${chainId}. Only test networks are allowed.`);
   }
 
-  // ethers is available in the global scope
   const [deployer] = await ethers.getSigners();
-  console.log(
-    "Deploying the contracts with the account:",
-    await deployer.getAddress()
-  );
+  if (!deployer) {
+    throw new Error("No deployer account. Set DEPLOYER_PRIVATE_KEY in .env (see .env.example).");
+  }
+  const balance = await deployer.getBalance();
+  console.log(`Network:  ${ALLOWED_CHAINS[chainId]} (${chainId})`);
+  console.log(`Deployer: ${deployer.address} (${ethers.utils.formatEther(balance)} ETH)`);
 
-  // Deploy and save EventCreator contract 
-  const EventCreator = await ethers.getContractFactory("EventCreator");
-  const eventCreator = await EventCreator.deploy();
-  await eventCreator.deployed();
-  console.log("EventCreator address:", eventCreator.address);
+  const eventCreator = await deploy("EventCreator");
+  const eventReader = await deploy("EventReader");
 
-  // We also save the contract's artifacts and address in the frontend directory
-  saveFrontendFiles(eventCreator);
+  const feeTx = await eventCreator.contract.setPlatformFee(PLATFORM_FEE_BPS, deployer.address);
+  await feeTx.wait();
+  console.log(`Platform resale fee: ${PLATFORM_FEE_BPS / 100}%`);
+
+  save(chainId, eventCreator, eventReader);
 }
 
-function saveFrontendFiles(eventCreator) {
-  const fs = require("fs");
-  const contractsDir = path.join(__dirname, "..", "frontend", "src", "contracts");
+async function deploy(name) {
+  const contract = await (await ethers.getContractFactory(name)).deploy();
+  const receipt = await contract.deployTransaction.wait();
+  console.log(`${name}: ${contract.address}`);
+  console.log(`  transaction ${receipt.transactionHash}, block ${receipt.blockNumber}, gas ${receipt.gasUsed}`);
+  return { contract, address: contract.address, receipt };
+}
 
-  if (!fs.existsSync(contractsDir)) {
-    fs.mkdirSync(contractsDir);
+function save(chainId, eventCreator, eventReader) {
+  const deployments = fs.existsSync(DEPLOYMENTS_FILE) ? JSON.parse(fs.readFileSync(DEPLOYMENTS_FILE)) : {};
+  deployments[chainId] = {
+    network: ALLOWED_CHAINS[chainId],
+    eventCreator: eventCreator.address,
+    eventReader: eventReader.address,
+    transactions: {
+      eventCreator: eventCreator.receipt.transactionHash,
+      eventReader: eventReader.receipt.transactionHash,
+    },
+    block: eventCreator.receipt.blockNumber,
+    deployedAt: new Date().toISOString(),
+  };
+  fs.writeFileSync(DEPLOYMENTS_FILE, JSON.stringify(deployments, null, 2) + "\n");
+
+  // The website needs only the ABI, not the bytecode
+  for (const name of ["Event", "EventCreator", "EventReader"]) {
+    const { abi } = artifacts.readArtifactSync(name);
+    fs.writeFileSync(path.join(CONTRACTS_DIR, `${name}.json`), JSON.stringify({ contractName: name, abi }, null, 2) + "\n");
   }
-
-  fs.writeFileSync(
-    path.join(contractsDir, "contract-address.json"),
-    JSON.stringify({ EventCreator: eventCreator.address }, undefined, 2)
-  );
-
-  const EventCreatorArtifact = artifacts.readArtifactSync("EventCreator");
-  const EventArtifact = artifacts.readArtifactSync("Event");
-
-  fs.writeFileSync(
-    path.join(contractsDir, "EventCreator.json"),
-    JSON.stringify(EventCreatorArtifact, null, 2)
-  );
-  fs.writeFileSync(
-    path.join(contractsDir, "Event.json"),
-    JSON.stringify(EventArtifact, null, 2)
-  );
 }
 
 main()
   .then(() => process.exit(0))
   .catch((error) => {
-    console.error(error);
+    console.error(error.message || error);
     process.exit(1);
   });
