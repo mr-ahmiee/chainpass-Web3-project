@@ -291,7 +291,8 @@ function createApp(config, overrides = {}) {
     "POST /api/admin/events/:id/staff": async (req, { id }, body) => {
       const wallet = await admin(req);
       const name = text(body.name, "Name", 60);
-      check((await chain.events()).some((e) => e.id === Number(id)), "Event not found.", 404);
+      // Asks the contract directly, because a new event may not be in the cached list. Refuses unknown events.
+      await chain.event(Number(id));
       const code = createStaffCode();
       db.run("INSERT INTO staff (event_id, name, code_hash, created_at) VALUES (?, ?, ?, ?)", Number(id), name, hashStaffCode(code), seconds());
       audit(wallet, "add gate staff", `Event ${id}: ${name}`);
@@ -397,7 +398,7 @@ function createApp(config, overrides = {}) {
     req.ip = req.socket.remoteAddress;
     try {
       const { pathname } = new URL(req.url, "http://localhost");
-      if (!pathname.startsWith("/api/") && pathname !== "/api") return serveWebsite(config.website, pathname, res);
+      if (!pathname.startsWith("/api/") && pathname !== "/api") return serveWebsite(config, pathname, res);
       send(res, 200, await handleApi(req, res, pathname));
     } catch (error) {
       if (error instanceof HttpError) return send(res, error.status, { error: error.message });
@@ -440,15 +441,16 @@ const TYPES = {
 };
 const { headers: SECURITY_HEADERS } = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "frontend", "vercel.json"))).headers[0];
 
-function serveWebsite(root, pathname, res) {
+function serveWebsite({ website, isLocal }, pathname, res) {
+  const root = path.resolve(website);
   let file = path.join(root, decodeURIComponent(pathname));
-  if (!file.startsWith(path.resolve(root))) return send(res, 404, { error: "Not found." });
+  if (!`${file}${path.sep}`.startsWith(root + path.sep)) return send(res, 404, { error: "Not found." });
   if (!path.extname(file)) file = path.join(root, "index.html");
   fs.readFile(file, (error, data) => {
     if (error) return send(res, 404, { error: "Not found." });
     // Local development talks to a blockchain on http, which the production policy does not allow
     const local = "connect-src 'self' https: http://127.0.0.1:8545 http://127.0.0.1:8546";
-    for (const { key, value } of SECURITY_HEADERS) res.setHeader(key, value.replace("connect-src 'self' https:", local));
+    for (const { key, value } of SECURITY_HEADERS) res.setHeader(key, isLocal ? value.replace("connect-src 'self' https:", local) : value);
     res.writeHead(200, { "Content-Type": TYPES[path.extname(file)] || "application/octet-stream" });
     res.end(data);
   });

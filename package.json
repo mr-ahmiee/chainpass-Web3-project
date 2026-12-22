@@ -7,7 +7,9 @@
     "test:browser": "node e2e/run.js",
     "deploy:local": "hardhat run scripts/deploy.js --network localhost",
     "deploy:sepolia": "hardhat run scripts/deploy.js --network sepolia",
-    "verify:sepolia": "hardhat run scripts/verify.js --network sepolia"
+    "verify:sepolia": "hardhat run scripts/verify.js --network sepolia",
+    "test:server": "node --test server/server.test.js",
+    "server": "node server/index.js"
   },
   "repository": {
     "type": "git",
