@@ -2,7 +2,8 @@
 //   npm run fund -- 0xCustomer 0xSecondCustomer
 const { ethers } = require("ethers");
 const { setting } = require("./settings");
-const AMOUNT = "0.005";
+// Enough for about 30 purchases at the fees this project suggests
+const AMOUNT = "0.002";
 
 (async () => {
   const addresses = process.argv.slice(2).map((a) => ethers.utils.getAddress(a));

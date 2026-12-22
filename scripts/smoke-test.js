@@ -2,7 +2,7 @@
 // Sepolia or the local chain only. Makes two short DEMO events, two throwaway customer wallets, and checks every receipt.
 // Events are approved with the operator key from .env, the same wallet the server uses for the admin page.
 const { ethers } = require("ethers");
-const { createClient } = require("./demo-events");
+const { createClient } = require("./sample-events");
 const { setting } = require("./settings");
 const { abi } = require("../frontend/src/contracts/ChainPassTickets.json");
 const token20 = require("../frontend/src/contracts/MockUSDT.json").abi;
@@ -96,7 +96,12 @@ const ok = (condition, name) => { if (!condition) throw new Error(`Check failed:
   await visitor("/listings", { ...listing, signature });
   await send("Buy the ticket on resale", tickets.connect(bob).buyListedTicketWithPermit(listing, signature, await permit(bob, usdt(12))));
   ok((await tickets.ownerOf(ids[0])) === bob.address, "the NFT now belongs to the second customer");
-  ok((await token.balanceOf(alice.address)).eq(usdt("981.16")), "the seller received 11.16 mUSDT, after royalty and fee");
+  // Fees come from the event itself, because new events may use other ones
+  const { feeBps, resaleFeeBps, royaltyBps } = await tickets.getEvent(paid);
+  const share = (amount, bps) => usdt(amount).mul(bps).div(10000);
+  const sellerGets = usdt(12).sub(share(12, royaltyBps + resaleFeeBps)), organizerGets = usdt(30).sub(share(30, feeBps)).add(share(12, royaltyBps)), platformGets = share(30, feeBps).add(share(12, resaleFeeBps));
+  const text = (amount) => ethers.utils.formatUnits(amount, 6);
+  ok((await token.balanceOf(alice.address)).eq(usdt(970).add(sellerGets)), `the seller received ${text(sellerGets)} mUSDT, after royalty and fee`);
   await sleep(4000);
   const { trades } = await visitor(`/tickets/${ids[0]}/history`);
   ok(trades.length === 2 && trades[1].buyer === bob.address, "the website lists the sale and the resale with their transactions");
@@ -115,9 +120,8 @@ const ok = (condition, name) => { if (!condition) throw new Error(`Check failed:
   await until((await tickets.getEvent(paid)).completedAt + 601, "the time for problem reports to pass");
   await send("Settle the first event", tickets.connect(operator).settleEvent(paid));
   const settled = await tickets.getEvent(paid);
-  ok(settled.state === 5 && settled.paidToOrganizer.eq(usdt("29.1")) && settled.paidToPlatform.eq(usdt("1.74")), "escrow paid 29.1 mUSDT to the organizer and 1.74 to the platform");
-  // In this test the organizer's payout address and the platform's fee address are the same wallet
-  ok((await token.balanceOf(deployer.address)).sub(organizerBefore).eq(usdt("30.84")), "both amounts arrived");
+  ok(settled.state === 5 && settled.paidToOrganizer.eq(organizerGets) && settled.paidToPlatform.eq(platformGets), `escrow paid ${text(organizerGets)} mUSDT to the organizer and ${text(platformGets)} to the platform`);
+  ok((await token.balanceOf(deployer.address)).sub(organizerBefore).eq(organizerGets), "the organizer's money arrived in the payout wallet");
   ok((await tickets.getEvent(paid)).ticketEscrow.isZero(), "nothing is left in escrow for this event");
 
   console.log(`\n${passed} checks passed, ${links.length} transactions confirmed`);

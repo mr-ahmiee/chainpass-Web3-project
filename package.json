@@ -13,7 +13,7 @@
     "test:server:postgres": "node scripts/test-postgres.js",
     "server": "node server/index.js",
     "gas": "hardhat run scripts/gas-report.js",
-    "seed:demo": "hardhat run scripts/seed-demo.js --network localhost",
+    "seed": "hardhat run scripts/seed-local.js --network localhost",
     "seed:online": "node scripts/seed-online.js",
     "admin:password": "node scripts/admin-password.js",
     "wallets:create": "node scripts/create-wallets.js",
