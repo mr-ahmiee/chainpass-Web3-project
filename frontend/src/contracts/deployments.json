@@ -17,5 +17,24 @@
     },
     "block": 63,
     "deployedAt": "2026-12-22T17:37:37.635Z"
+  },
+  "11155111": {
+    "network": "Sepolia",
+    "tickets": "0x8D41F57d212d288eBBc8943F3fd2ff6359885f0a",
+    "token": "0x7F186A4429F916b097d21eA068bD49ab92E6F968",
+    "transactions": {
+      "tickets": "0xc1b2954fa38a642fc714ea74e27f6d9feda69014b473dc430426c4844977877f",
+      "token": "0x51131f64be4cf3e4574aea599f1d17737919ad0057699184304d1781d836e59d"
+    },
+    "constructorArguments": {
+      "MockUSDT": [],
+      "ChainPassTickets": [
+        "0x7F186A4429F916b097d21eA068bD49ab92E6F968",
+        "0x0D57B500309f92568dcF28faeed7deC7d311Ba74",
+        600
+      ]
+    },
+    "block": 12391247,
+    "deployedAt": "2026-12-22T18:04:05.370Z"
   }
 }
