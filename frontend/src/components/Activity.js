@@ -1,4 +1,4 @@
-import { Box, Flex, Stack, Text, keyframes } from "@chakra-ui/react";
+import { Box, Flex, SimpleGrid, Text, keyframes } from "@chakra-ui/react";
 import { isHidden } from "../config";
 import { useChainPass } from "../context/ChainPass";
 import { useLive } from "../context/useEvent";
@@ -25,7 +25,7 @@ export default function Activity({ limit = 6 }) {
   const trades = data.trades.filter((t) => !isHidden(t.eventId)).slice(0, limit);
   if (!trades.length) return <Text color="navy.500">No ticket has been sold yet. The first sale will show up here.</Text>;
   return (
-    <Stack spacing={2}>
+    <SimpleGrid columns={{ base: 1, lg: 2 }} spacing={3}>
       {trades.map((t) => (
         <Flex key={`${t.txHash}-${t.ticketId}`} data-trade={t.ticketId} justify="space-between" gap={4} bg="white" border="1px solid" borderColor="navy.100" borderRadius="12px" px={4} py={3}>
           <Box minW={0}>
@@ -38,6 +38,6 @@ export default function Activity({ limit = 6 }) {
           </Box>
         </Flex>
       ))}
-    </Stack>
+    </SimpleGrid>
   );
 }

@@ -1,5 +1,6 @@
 // The live demo: customer, admin and organizer on three phones at the same time. Nobody reloads a page.
 const { ADMIN, chromium, rpc, check, user, go, connect, done, errors, OUT, fails } = require("./lib");
+const { ethers } = require("ethers");
 const NAME = "Three Phones Live";
 const PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2, userAgent: "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36" };
 const local = (seconds) => {
@@ -63,7 +64,8 @@ const seconds = async (work) => {
     await f("Number of tickets").fill("12");
     await f("Lowest resale price").fill("5");
     await f("Highest resale price").fill("20");
-    await f("Payout wallet address").fill(A[1]);
+    // The organizer has no wallet, which is the default
+    await f("Event type").selectOption("University");
     await organizer.getByRole("button", { name: "Send for approval" }).click();
     await organizer.waitForURL(/organizer$/);
 
@@ -71,9 +73,7 @@ const seconds = async (work) => {
     const card = admin.locator("[data-request]", { hasText: NAME });
     let [ok, time] = await seconds(shows(card));
     check(`the request appears on the admin's phone (${time})`, ok);
-    await card.getByRole("button", { name: "Confirm payout address" }).click();
-    await admin.getByLabel("How you checked it").fill("Showed me in person");
-    await admin.getByRole("button", { name: "Confirm address" }).click();
+    check("an event without an organizer wallet needs no address check", await shows(card.getByText("No wallet. You pay the organizer yourself")));
     await card.getByRole("button", { name: "Approve" }).click();
     await admin.getByRole("button", { name: "Approve and open sales" }).click();
     const event = customer.getByRole("article").filter({ hasText: NAME });
@@ -81,7 +81,7 @@ const seconds = async (work) => {
     check(`the approved event appears on the customer's phone (${time})`, ok);
     await event.locator("[data-picture=ready]").waitFor();
     await customer.screenshot({ path: OUT + "phone-events.png" });
-    check("its card shows tickets left and a bar, without the total", (await event.locator("[data-left='12'][data-level=good]").count()) === 1 && !/of 12/.test(await event.innerText()));
+    check("its card shows tickets left and a bar, without the total or a percentage", (await event.locator("[data-left='12'][data-level=good]").count()) === 1 && !/of 12|%/.test(await event.innerText()));
     check("the organizer sees it go live", await shows(organizer.locator("article", { hasText: NAME })));
     await organizer.locator("article", { hasText: NAME }).click();
     await organizer.waitForURL(/organizer\/events\/\d+$/);
@@ -135,7 +135,24 @@ const seconds = async (work) => {
     await second.locator("[data-picture=ready]").first().waitFor();
     await second.screenshot({ path: OUT + "phone-ticket.png", fullPage: true });
     check("the admin's audit history has the approval", await shows(admin.getByRole("cell", { name: "Approve event" })));
+    // --- The admin moves the platform's money to another wallet
+    await admin.getByRole("button", { name: "Change wallet" }).click();
+    await admin.getByLabel("New wallet address").fill(A[9]);
+    await admin.getByLabel("Your admin password").fill("not the password");
+    await admin.getByRole("dialog").getByRole("button", { name: "Change wallet" }).click();
+    check("the admin wallet cannot be changed with a wrong password", await shows(admin.getByText("The password is wrong.")));
+    await admin.getByRole("button", { name: "Change wallet" }).click();
+    await admin.getByLabel("New wallet address").fill(A[9]);
+    await admin.getByLabel("Your admin password").fill(ADMIN.password);
+    await admin.getByRole("dialog").getByRole("button", { name: "Change wallet" }).click();
+    await done(admin, "Change admin wallet");
+    check("the admin changes the receiving wallet", await shows(admin.locator(`[data-admin-wallet="${ethers.utils.getAddress(A[9])}"]`)));
     await admin.screenshot({ path: OUT + "phone-admin.png", fullPage: true });
+    await admin.locator("article", { hasText: NAME }).click();
+    await admin.getByRole("button", { name: "Feature this event" }).click();
+    check("a featured event gets a badge on the customer's phone", (await go(plain, "/events"), await shows(plain.locator("article", { hasText: NAME }).getByText("Featured"))));
+    await plain.getByRole("button", { name: "University", exact: true }).click();
+    check("events can be filtered by type", (await plain.locator("article").count()) === 1 && /type=University/.test(plain.url()));
   } catch (e) {
     check("three-phone demo finished", false, e.message.slice(0, 600));
     await Promise.all(Object.entries({ ...phones, second }).map(([n, p]) => p.screenshot({ path: OUT + "phone-fail-" + n + ".png" }).catch(() => {})));

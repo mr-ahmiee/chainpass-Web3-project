@@ -24,7 +24,8 @@
     "token": "0x7F186A4429F916b097d21eA068bD49ab92E6F968",
     "transactions": {
       "tickets": "0xc1b2954fa38a642fc714ea74e27f6d9feda69014b473dc430426c4844977877f",
-      "token": "0x51131f64be4cf3e4574aea599f1d17737919ad0057699184304d1781d836e59d"
+      "token": "0x51131f64be4cf3e4574aea599f1d17737919ad0057699184304d1781d836e59d",
+      "platform": "0x30216304735afdddd42e9bdb439f6c4d26f02652a986d53621b6bb4ee086fee8"
     },
     "constructorArguments": {
       "MockUSDT": [],
@@ -32,6 +33,11 @@
         "0x7F186A4429F916b097d21eA068bD49ab92E6F968",
         "0x0D57B500309f92568dcF28faeed7deC7d311Ba74",
         600
+      ],
+      "PlatformWallet": [
+        "0x0D57B500309f92568dcF28faeed7deC7d311Ba74",
+        "0xBd6f895224277b97FaC68F703EbC1FD67BBc3562",
+        "0x0D57B500309f92568dcF28faeed7deC7d311Ba74"
       ]
     },
     "block": 12391247,
@@ -42,7 +48,11 @@
       3,
       4,
       5,
-      6
-    ]
+      6,
+      7,
+      8,
+      9
+    ],
+    "platform": "0x3250891cd766BB535Ea62Fd7062716f95691701F"
   }
 }

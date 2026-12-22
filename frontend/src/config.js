@@ -23,6 +23,8 @@ export const CHAIN = {
 export const ADDRESSES = {
   tickets: process.env.REACT_APP_TICKETS || deployment.tickets,
   token: process.env.REACT_APP_TOKEN || deployment.token,
+  // Pays organizers who have no wallet. Null on older deployments.
+  platform: process.env.REACT_APP_PLATFORM || deployment.platform || null,
 };
 
 // Finished test events. They stay on the blockchain, but the website's lists leave them out.

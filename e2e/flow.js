@@ -53,6 +53,7 @@ const balance = async (a) => {
     await f("Number of tickets").fill("6");
     await f("Lowest resale price").fill("5");
     await f("Highest resale price").fill("15");
+    await org.getByText("Pay to my own wallet").click();
     await f("Payout wallet address").fill(A[1]);
     await org.screenshot({ path: OUT + "request.png", fullPage: true });
     await org.getByRole("button", { name: "Send for approval" }).click();

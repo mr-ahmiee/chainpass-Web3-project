@@ -4,7 +4,7 @@ import { Link as RouterLink, useParams } from "react-router-dom";
 import { TicketArt } from "../components/Art";
 import EntryQr from "../components/EntryQr";
 import TicketActions, { ticketStatus } from "../components/TicketActions";
-import { Address, Card, EmptyState, Loading, Notice, Pill, Price, Ready, Row, TierPill, TxLink } from "../components/ui";
+import { Address, Card, EmptyState, Loading, Notice, Pill, Price, Ready, Row, TierPill, TxLink, useTitle } from "../components/ui";
 import { ADDRESSES, CHAIN } from "../config";
 import { useChainPass } from "../context/ChainPass";
 import { useLive } from "../context/useEvent";
@@ -79,6 +79,7 @@ function History({ history, error }) {
 function Detail({ ticketId }) {
   const { account, events, connect, connecting } = useChainPass();
   const event = events.find((e) => e.id === eventIdOf(ticketId));
+  useTitle(event && `Ticket #${ticketNumber(ticketId)}, ${event.name}`);
   const { tickets, error } = useTickets(event ? [event.id] : []);
   const { listings, error: listingError, reload } = useListings(event?.id);
   const { data: history, error: historyError } = useLive(() => api.get(`/tickets/${ticketId}/history`), ticketId);

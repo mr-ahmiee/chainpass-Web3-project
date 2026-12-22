@@ -32,7 +32,16 @@ export function Logo({ color = "navy.900" }) {
   );
 }
 
-export const Page = ({ title, intro, action, children }) => (
+/** Names the browser tab after the page */
+export function useTitle(title) {
+  useEffect(() => {
+    document.title = title ? `${title} | ChainPass` : "ChainPass | Own your ticket. Verify it on-chain.";
+  }, [title]);
+}
+
+export const Page = ({ title, intro, action, children }) => {
+  useTitle(title);
+  return (
   <Box maxW="1160px" mx="auto" px={{ base: 4, md: 8 }} py={{ base: 8, md: 12 }}>
     <Flex justify="space-between" align={{ md: "flex-end" }} direction={{ base: "column", md: "row" }} gap={4} mb={8}>
       <Box>
@@ -43,7 +52,8 @@ export const Page = ({ title, intro, action, children }) => (
     </Flex>
     {children}
   </Box>
-);
+  );
+};
 
 export const Card = (props) => (
   <Box bg="white" border="1px solid" borderColor="navy.100" borderRadius="16px" p={{ base: 4, md: 6 }} {...props} />
@@ -136,16 +146,15 @@ export function Availability({ left, supply, large }) {
   }, [left, share]);
   const name = share > 0.4 ? "good" : share > 0.2 ? "low" : "last";
   const level = LEVELS[name];
-  const sold = left ? Math.min(99, Math.floor(((supply - left) * 100) / supply)) : 100;
   return (
     <Box data-left={left} data-level={left ? name : "none"}>
       <Flex justify="space-between" align="baseline" mb={1.5} fontSize="sm">
         <Text fontWeight={800} fontSize={large ? "lg" : "sm"} color={level.color} animation={left && name === "last" ? `${throb} 1.6s ease-in-out infinite` : undefined}>
           {left ? `${left.toLocaleString()} ${left === 1 ? "ticket" : "tickets"} left` : "SOLD OUT"}
         </Text>
-        <Text color="navy.500" fontSize="xs">{!left ? "" : name === "last" ? "Almost gone" : `${sold}% sold`}</Text>
+        <Text color="navy.500" fontSize="xs" fontWeight={600}>{left ? { good: "Available", low: "Selling fast", last: "Almost gone" }[name] : ""}</Text>
       </Flex>
-      <Box h={large ? "12px" : "8px"} bg={level.track} borderRadius="full" overflow="hidden" role="img" aria-label={left ? `${sold}% sold` : "Sold out"}>
+      <Box h={large ? "12px" : "8px"} bg={level.track} borderRadius="full" overflow="hidden" aria-hidden="true">
         <Box h="100%" w={`${width}%`} borderRadius="full" bg={level.fill} position="relative" overflow="hidden" transition="width 1.4s cubic-bezier(.2,.8,.2,1), background .6s">
           {left > 0 && <Box position="absolute" inset={0} w="35%" bg="linear-gradient(90deg,transparent,rgba(255,255,255,.65),transparent)" animation={`${shimmer} 2.6s ease-in-out infinite`} />}
         </Box>
@@ -173,7 +182,13 @@ export function EventCard({ event, to, sample, footer }) {
     <Stack as="article" h="100%" spacing={0} bg="white" border="1px solid" borderColor="navy.100" borderRadius="16px" overflow="hidden"
       transition="transform .25s, border-color .25s, box-shadow .25s" sx={{ "& [data-art]": { transition: "transform .6s" } }}
       _hover={to ? { borderColor: "brand.400", boxShadow: "0 18px 40px -18px rgba(10,23,40,.45)", transform: "translateY(-4px)", "& [data-art]": { transform: "scale(1.06)" } } : undefined}>
-      <Box overflow="hidden"><EventArt event={event} h="190px" data-art /></Box>
+      <Box overflow="hidden" position="relative">
+        <EventArt event={event} h="210px" data-art />
+        <HStack position="absolute" top={3} left={3}>
+          {event.featured && <Pill bg="#ffd23f" color="#3d2700">★ Featured</Pill>}
+          {event.category && <Pill bg="rgba(10,23,40,.78)" color="white">{event.category}</Pill>}
+        </HStack>
+      </Box>
       <Stack p={5} spacing={2} flex="1">
         <HStack justify="space-between" align="flex-start">
           {sample ? <Pill colorScheme="orange">Sample event</Pill> : <StageBadge event={event} />}

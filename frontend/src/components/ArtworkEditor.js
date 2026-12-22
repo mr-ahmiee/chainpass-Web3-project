@@ -14,6 +14,12 @@ const THEMES = [
   ["mosaic", "Mosaic", "linear-gradient(135deg,#12305e,#0fb5a6 50%,#f5b83d)"],
   ["pulse", "Pulse", "linear-gradient(135deg,#0b1040,#6a35ff 45%,#ff4fa0 75%,#ffef5e)"],
   ["velvet", "Velvet", "linear-gradient(135deg,#4a0618,#c01f45 55%,#f2c55c)"],
+  ["mehfil", "Mehfil", "linear-gradient(135deg,#3b0d1f,#ff8a3d 55%,#f6c560)"],
+  ["nexus", "Nexus", "linear-gradient(135deg,#050b26,#5a3fd6 50%,#22e0ff)"],
+  ["stadium", "Stadium", "linear-gradient(135deg,#041c2c,#19a974 55%,#ffd23f)"],
+  ["comedy", "Comedy", "linear-gradient(135deg,#4a1a14,#c05544 50%,#ffd98a)"],
+  ["bazaar", "Food street", "linear-gradient(135deg,#2b1055,#b5367a 50%,#ff9a56)"],
+  ["campus", "Campus", "linear-gradient(135deg,#1b2a6b,#7a4fb5 50%,#ffd3a5)"],
 ];
 
 const LOOKS = [["photo", "Original"], ["duotone", "Two-tone"], ["pop", "Pop art"]];

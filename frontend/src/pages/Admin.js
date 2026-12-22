@@ -4,6 +4,7 @@ import { ethers } from "ethers";
 import Activity from "../components/Activity";
 import { DesignArt } from "../components/Art";
 import AdminOnly from "../components/AdminSignIn";
+import PlatformWallet from "../components/PlatformWallet";
 import { Address, Card, Confirm, DataTable, EmptyState, EventCard, Field, Notice, Page, Price, Ready, Row, Stat, TxLink } from "../components/ui";
 import { CHAIN, isHidden } from "../config";
 import { useChainPass } from "../context/ChainPass";
@@ -66,8 +67,13 @@ function Request({ request, rules, reload }) {
         <Row label="Check-in, start, end">{[terms.checkInAt, details.startsAt, terms.endsAt].map((t) => formatDate(t)).join(" / ")}</Row>
         {types.map((t, i) => <Row key={i} label={types.length > 1 ? `${TIERS[i]} tickets` : "Tickets"}>{t.supply} at <Price inline value={t.price} /></Row>)}
         <Row label="Resale">{terms.maxResalePrice === "0" ? "Not allowed" : `${formatUsdt(terms.minResalePrice)} to ${formatUsdt(terms.maxResalePrice)}, ${percent(terms.royaltyBps)} royalty`}</Row>
-        <Row label="Payout wallet"><Address value={request.payout} /></Row>
-        <Row label="Payout check">{request.payoutProof || "Not confirmed yet"}</Row>
+        {details.category && <Row label="Event type">{details.category}</Row>}
+        {request.paidByPlatform ? <Row label="Payout">No wallet. You pay the organizer yourself</Row> : (
+          <>
+            <Row label="Payout wallet"><Address value={request.payout} /></Row>
+            <Row label="Payout check">{request.payoutProof || "Not confirmed yet"}</Row>
+          </>
+        )}
       </Box>
       {late && <Box mt={3}><Notice status="warning">Check-in time has passed, so this can no longer be approved.</Notice></Box>}
       <HStack mt={4} flexWrap="wrap">
@@ -166,6 +172,7 @@ function Dashboard({ session }) {
         </SimpleGrid>
         <ServerWallet operator={data.operator} />
       </Box>
+      <PlatformWallet platform={data.platform} reload={reload} />
       <Box>
         <Heading as="h2" size="md" mb={4}>Waiting for approval</Heading>
         {pending.length ? <SimpleGrid columns={{ base: 1, lg: 2 }} spacing={6}>{pending.map((r) => <Request key={r.id} request={r} rules={rules} reload={reload} />)}</SimpleGrid>

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Box, Button, Flex, Heading, HStack, Input, Stack, Td, Text, Tr } from "@chakra-ui/react";
+import { Box, Button, Flex, Heading, HStack, Input, Select, Stack, Td, Text, Tr } from "@chakra-ui/react";
 import { Link, useParams } from "react-router-dom";
 import AdminOnly from "../components/AdminSignIn";
 import { EventTables, MoneyStats } from "../components/EventReport";
@@ -8,7 +8,7 @@ import { useChainPass } from "../context/ChainPass";
 import { useEvent } from "../context/useEvent";
 import { useSession } from "../context/useSession";
 import { api } from "../lib/api";
-import { STATE, clock, formatDate, percent, ticketNumber } from "../lib/chain";
+import { STATE, clock, errorMessage, formatDate, percent, ticketNumber } from "../lib/chain";
 import { formatUsdt } from "../lib/money";
 
 const REFUND_BATCH = 40;
@@ -72,11 +72,76 @@ function Controls({ event }) {
           onConfirm={() => run(asking.label, asking.key)}>
           {asking.text || (
             <Text>
-              Final. {formatUsdt(event.escrow.sub(fee))} goes to <Address value={event.payout} /> and {formatUsdt(fee)} to the platform: {percent(event.feeBps)} of ticket sales plus resale fees.
+              Final. {formatUsdt(event.escrow.sub(fee))} goes to {event.paidByPlatform ? "ChainPass, for you to pay the organizer," : <Address value={event.payout} />} and {formatUsdt(fee)} to the platform: {percent(event.feeBps)} of ticket sales plus resale fees.
             </Text>
           )}
         </Confirm>
       )}
+    </Card>
+  );
+}
+
+/** Shows the event first on the home page */
+function Feature({ event }) {
+  const { refresh, showError } = useChainPass();
+  const [busy, setBusy] = useState(false);
+  const change = async () => {
+    setBusy(true);
+    try {
+      await api.post(`/admin/events/${event.id}/feature`, { featured: !event.featured });
+      await refresh();
+    } catch (error) {
+      showError("Not saved", error);
+    }
+    setBusy(false);
+  };
+  return (
+    <Card>
+      <Flex justify="space-between" align="center" gap={4} flexWrap="wrap">
+        <Box>
+          <Heading as="h2" size="md">Featured event</Heading>
+          <Text color="navy.500" mt={1}>{event.featured ? "Shown first on the home page, with a badge." : "Show this event first on the home page."}</Text>
+        </Box>
+        <Button variant={event.featured ? "outline" : "solid"} onClick={change} isLoading={busy}>{event.featured ? "Stop featuring" : "Feature this event"}</Button>
+      </Flex>
+    </Card>
+  );
+}
+
+const METHODS = ["Cash", "Bank transfer", "Crypto transfer"];
+
+/** For organizers without a wallet: the admin pays them outside the contract and writes it down here */
+function PayOrganizer({ event, payment, reload }) {
+  const [method, setMethod] = useState(METHODS[0]);
+  const [note, setNote] = useState("");
+  const [error, setError] = useState(null);
+  const [busy, setBusy] = useState(false);
+  if (!event.paidByPlatform || event.state === STATE.CANCELLED) return null;
+  const save = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      await api.post(`/admin/events/${event.id}/organizer-payment`, { method, note });
+      await reload();
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+    setBusy(false);
+  };
+  return (
+    <Card>
+      <Heading as="h2" size="md">Pay the organizer</Heading>
+      {event.state !== STATE.SETTLED ? <Text color="navy.500" mt={1}>This organizer has no wallet. After settlement the money is in your admin wallet, and you pay them in cash, by bank or in crypto.</Text>
+        : payment ? <Text mt={2}>Paid by {payment.method.toLowerCase()} on {formatDate(payment.at)}. {payment.note}</Text> : (
+          <Stack as="form" onSubmit={save} spacing={4} mt={2} maxW="520px">
+            <Text>Pay the organizer <Text as="span" fontWeight={800}>{formatUsdt(event.paidToOrganizer)}</Text>, then write down how. The organizer sees this.</Text>
+            <Field label="Paid by"><Select value={method} onChange={(e) => setMethod(e.target.value)}>{METHODS.map((m) => <option key={m}>{m}</option>)}</Select></Field>
+            <Field label="Note" help="For example who received it, or a transaction number. It cannot be changed later."><Input value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} /></Field>
+            {error && <Notice status="error">{error}</Notice>}
+            <Button type="submit" alignSelf="flex-start" isLoading={busy} isDisabled={note.trim().length < 5}>Save payment</Button>
+          </Stack>
+        )}
     </Card>
   );
 }
@@ -166,7 +231,7 @@ function Scans({ eventId }) {
 function View({ session }) {
   const { id } = useParams();
   const event = useEvent();
-  const { data, error } = useSession(`/admin/events/${id}/report`);
+  const { data, error, reload } = useSession(`/admin/events/${id}/report`);
   if (!event) return <EmptyState title="Event not found" action={<Button as={Link} to="/admin">All events</Button>}>There is no event with this number.</EmptyState>;
   const reports = session.data.requests.find((r) => r.eventId === event.id)?.reports || [];
   return (
@@ -186,6 +251,8 @@ function View({ session }) {
         </Card>
       )}
       <MoneyStats event={event} />
+      <PayOrganizer event={event} payment={data?.organizerPayment} reload={reload} />
+      <Feature event={event} />
       <Staff eventId={event.id} />
       <EventTables report={data} error={error} />
       <Scans eventId={event.id} />

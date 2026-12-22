@@ -79,6 +79,7 @@ const fetchBytes = async (url) => Buffer.from(await (await fetch(url)).arrayBuff
     await f("Platinum quantity").fill("1");
     await f("Lowest resale price").fill("5");
     await f("Highest resale price").fill("15");
+    await org.getByText("Pay to my own wallet").click();
     await f("Payout wallet address").fill(A[1]);
     await org.getByRole("button", { name: "Send for approval" }).click();
     check("a poster needs permission to be confirmed", await shows(org.getByText("Confirm that you may use this image")));

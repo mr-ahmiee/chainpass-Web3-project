@@ -126,7 +126,15 @@ export function ChainPassProvider({ children }) {
     if (!account) throw new Error("Connect your wallet first.");
     const id = Number(await wallet().request({ method: "eth_chainId" }));
     if (id !== CHAIN_ID) await switchNetwork();
-    return new ethers.providers.Web3Provider(wallet(), "any").getSigner(account);
+    const signer = new ethers.providers.Web3Provider(wallet(), "any").getSigner(account);
+    // Suggests a small tip. Wallets often propose far more than a test network needs. The user can still change it.
+    const send = signer.sendTransaction.bind(signer);
+    signer.sendTransaction = async (tx) => {
+      const { baseFeePerGas } = await readProvider.getBlock("latest").catch(() => ({}));
+      const maxPriorityFeePerGas = ethers.utils.parseUnits("0.05", 9);
+      return send(baseFeePerGas ? { ...tx, maxPriorityFeePerGas, maxFeePerGas: baseFeePerGas.mul(2).add(maxPriorityFeePerGas) } : tx);
+    };
+    return signer;
   }, [account, switchNetwork]);
 
   // --- Events -------------------------------------------------------------

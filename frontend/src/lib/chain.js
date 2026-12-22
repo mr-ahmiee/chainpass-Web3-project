@@ -6,6 +6,7 @@ import { ApiError, api } from "./api";
 
 export const STATE = { DRAFT: 0, ACTIVE: 1, COMPLETED: 2, CANCELLED: 3, DISPUTED: 4, SETTLED: 5 };
 export const TIERS = ["General", "VIP", "Platinum"];
+export const CATEGORIES = ["Concert", "Qawwali", "Festival", "University", "Sports", "Comedy", "Food", "Business"];
 export const TICKETS_PER_EVENT = 1000000;
 export const DOMAIN = { name: "ChainPass", version: "2", chainId: CHAIN_ID, verifyingContract: ADDRESSES.tickets };
 
@@ -51,7 +52,7 @@ export function resaleLimits(event, tier) {
   return [event.minResalePrice, event.maxResalePrice].map((limit) => limit.mul(price).div(event.price));
 }
 
-function toEvent(e, extraTiers, id, detailsText) {
+function toEvent(e, extraTiers, id, detailsText, featured) {
   // The contract stores a hash of the description, so an edited one is not shown as genuine
   const genuine = detailsText !== undefined && ethers.utils.id(detailsText) === e.detailsHash;
   const details = genuine ? JSON.parse(detailsText) : {};
@@ -74,6 +75,8 @@ function toEvent(e, extraTiers, id, detailsText) {
     city: details.city || "",
     place: [details.venue, details.city].filter(Boolean).join(", "),
     artist: details.artist || "",
+    category: details.category || "",
+    featured,
     // Names the artwork on the server. Empty when the description is not the approved one.
     ref: details.ref || "",
     startsAt: details.startsAt || e.endsAt,
@@ -90,6 +93,7 @@ function toEvent(e, extraTiers, id, detailsText) {
     completedAt: e.completedAt,
     disputeWindow: e.disputeWindow,
     payout: e.payout,
+    paidByPlatform: sameAddress(e.payout, ADDRESSES.platform),
     feeBps: e.feeBps,
     resaleFeeBps: e.resaleFeeBps,
     royaltyBps: e.royaltyBps,
@@ -118,7 +122,8 @@ export async function loadEvents() {
   // The count lets the server notice an event it has not read yet.
   const described = await api.get(`/events?count=${events.length}`).catch(() => null);
   const details = new Map((described?.events || []).map((e) => [e.id, e.details]));
-  return { events: events.map((e, i) => toEvent(e, extraTiers[i] || [], i + 1, details.get(i + 1))), serverDown: !described };
+  const featured = new Set(described?.featured);
+  return { events: events.map((e, i) => toEvent(e, extraTiers[i] || [], i + 1, details.get(i + 1), featured.has(i + 1))), serverDown: !described };
 }
 
 export async function loadTickets(eventId) {

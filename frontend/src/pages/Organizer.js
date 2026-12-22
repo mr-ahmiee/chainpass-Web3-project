@@ -25,6 +25,7 @@ function PayoutProof({ request, reload }) {
     }
     setBusy(false);
   };
+  if (request.paidByPlatform) return <Text fontSize="sm" color="green.700" fontWeight={600}>No wallet needed. ChainPass pays you directly after the event.</Text>;
   if (request.payoutProof) return <Text fontSize="sm" color="green.700" fontWeight={600}>Payout address confirmed. Waiting for ChainPass to review.</Text>;
   return (
     <Box bg="orange.50" borderRadius="10px" p={4}>
@@ -54,7 +55,7 @@ function Request({ request, reload }) {
       </SimpleGrid>
       <Text fontSize="sm" color="navy.500">{formatDate(request.details.startsAt)}, {request.details.venue}</Text>
       <Text fontSize="sm" color="navy.500" mb={4}>
-        {[request.terms, ...request.terms.tiers].map((t, i) => <Text as="span" key={i}>{t.supply} {request.terms.tiers.length ? TIERS[i] : "tickets"} at <Price inline value={t.price} />. </Text>)}Payout to <Address value={request.payout} />
+        {[request.terms, ...request.terms.tiers].map((t, i) => <Text as="span" key={i}>{t.supply} {request.terms.tiers.length ? TIERS[i] : "tickets"} at <Price inline value={t.price} />. </Text>)}{!request.paidByPlatform && <>Payout to <Address value={request.payout} /></>}
       </Text>
       {request.status === "rejected" ? <Notice status="error">{request.reason}</Notice> : <PayoutProof request={request} reload={reload} />}
     </Card>

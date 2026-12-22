@@ -62,9 +62,9 @@ async function waitFor(url, options) {
   start(["node_modules/hardhat/internal/cli/bootstrap.js", "node", "--port", "8546"]);
   await waitFor(RPC, chainId);
   run("npx hardhat run scripts/deploy.js --network localhost", {
-    env: { LOCAL_RPC_URL: RPC, DEPLOYMENTS_FILE: DEPLOYMENTS, LOCAL_PUBLIC_URL: "http://localhost:8090" },
+    env: { LOCAL_RPC_URL: RPC, DEPLOYMENTS_FILE: DEPLOYMENTS, PLATFORM_FEE_BPS: "500", RESALE_FEE_BPS: "200", LOCAL_PUBLIC_URL: "http://localhost:8090" },
   });
-  const { tickets, token } = JSON.parse(fs.readFileSync(DEPLOYMENTS))[31337];
+  const { tickets, token, platform } = JSON.parse(fs.readFileSync(DEPLOYMENTS))[31337];
   const build = {
     cwd: path.join(ROOT, "frontend"),
     stdio: ["ignore", "ignore", "inherit"],
@@ -75,6 +75,7 @@ async function waitFor(url, options) {
       REACT_APP_RPC_URL: RPC,
       REACT_APP_TICKETS: tickets,
       REACT_APP_TOKEN: token,
+      REACT_APP_PLATFORM: platform,
     },
   };
   if (!keep) {

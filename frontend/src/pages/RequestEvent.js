@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Box, Button, Checkbox, Heading, Input, InputGroup, InputRightElement, SimpleGrid, Stack, Text, Textarea } from "@chakra-ui/react";
+import { Box, Button, Checkbox, Heading, Input, InputGroup, InputRightElement, Radio, RadioGroup, Select, SimpleGrid, Stack, Text, Textarea } from "@chakra-ui/react";
 import { ethers } from "ethers";
 import { useNavigate } from "react-router-dom";
 import ArtworkEditor from "../components/ArtworkEditor";
@@ -9,13 +9,13 @@ import { TOKEN } from "../config";
 import { useChainPass } from "../context/ChainPass";
 import { useSession } from "../context/useSession";
 import { api } from "../lib/api";
-import { errorMessage } from "../lib/chain";
+import { CATEGORIES, errorMessage } from "../lib/chain";
 import { formatPkr, parseUsdt } from "../lib/money";
 
 const EMPTY = {
-  name: "", artist: "", description: "", venue: "", city: "", theme: "stage", poster: null, look: "photo", cutout: false, allowed: false, startsAt: "", checkInAt: "", endsAt: "", price: "", supply: "",
+  name: "", category: "Concert", artist: "", description: "", venue: "", city: "", theme: "stage", poster: null, look: "photo", cutout: false, allowed: false, startsAt: "", checkInAt: "", endsAt: "", price: "", supply: "",
   vip: false, vipPrice: "", vipSupply: "", platinum: false, platinumPrice: "", platinumSupply: "",
-  canBeResold: true, minResalePrice: "", maxResalePrice: "", royalty: "5", payout: "",
+  canBeResold: true, minResalePrice: "", maxResalePrice: "", royalty: "5", hasWallet: "no", payout: "",
 };
 const TIME_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const toSeconds = (local) => Math.floor(new Date(local).getTime() / 1000);
@@ -54,7 +54,7 @@ function findErrors(v) {
     else if (min && max.lt(min)) errors.maxResalePrice = "This must be at least the lowest price.";
     if (whole(v.royalty) === null || whole(v.royalty) > 50) errors.royalty = "Enter a whole number from 0 to 50.";
   }
-  if (!ethers.utils.isAddress(v.payout.trim())) errors.payout = "Enter a full wallet address that starts with 0x.";
+  if (v.hasWallet === "yes" && !ethers.utils.isAddress(v.payout.trim())) errors.payout = "Enter a full wallet address that starts with 0x.";
   return errors;
 }
 
@@ -88,11 +88,11 @@ function Form() {
     if (Object.keys(errors).length) return;
     setBusy(true);
     setFailure(null);
-    const { name, artist, description, venue, city, theme, poster, look, cutout, canBeResold, payout } = values;
+    const { name, category, artist, description, venue, city, theme, poster, look, cutout, canBeResold, hasWallet, payout } = values;
     const units = (key) => parseUsdt(values[key]).toString();
     try {
       await api.post("/organizer/requests", {
-        name, artist, description, venue, city, theme, poster, look, cutout, timeZone: TIME_ZONE, payout: payout.trim(), canBeResold,
+        name, category, artist, description, venue, city, theme, poster, look, cutout, timeZone: TIME_ZONE, payout: hasWallet === "yes" ? payout.trim() : "", canBeResold,
         startsAt: toSeconds(values.startsAt), checkInAt: toSeconds(values.checkInAt), endsAt: toSeconds(values.endsAt),
         price: units("price"), supply: whole(values.supply),
         tiers: extraTypes(values).map((type) => ({ price: units(`${type}Price`), supply: whole(values[`${type}Supply`]) })),
@@ -111,6 +111,7 @@ function Form() {
         <Heading as="h2" size="md" mb={5}>Event</Heading>
         <Stack spacing={5}>
           <Field label="Event title" isRequired error={shown.name}>{input("name")}</Field>
+          <Field label="Event type"><Select value={values.category} onChange={set("category")}>{CATEGORIES.map((c) => <option key={c}>{c}</option>)}</Select></Field>
           <Field label="Artist or performer" error={shown.artist} help="Optional. Printed on every ticket.">{input("artist")}</Field>
           <Field label="Description" error={shown.description} help="Shown publicly. Don't include private details.">
             <Textarea rows={4} value={values.description} onChange={set("description")} />
@@ -162,10 +163,18 @@ function Form() {
       </Card>
       <Card>
         <Heading as="h2" size="md" mb={5}>Payout</Heading>
-        <Field label="Payout wallet address" isRequired error={shown.payout}
-          help="Receives your USDT after the event is settled. It cannot be changed once the event is approved, so check every character.">
-          {input("payout", { fontFamily: "mono", placeholder: "0x", autoComplete: "off", spellCheck: false })}
-        </Field>
+        <RadioGroup value={values.hasWallet} onChange={(next) => setValues((old) => ({ ...old, hasWallet: next }))}>
+          <Stack spacing={3}>
+            <Radio value="no">I have no wallet. ChainPass pays me directly</Radio>
+            <Radio value="yes">Pay to my own wallet</Radio>
+          </Stack>
+        </RadioGroup>
+        {values.hasWallet === "no" ? <Text mt={4} fontSize="sm" color="navy.500">After the event, ChainPass pays your share in cash, by bank transfer or in crypto, and records it on your event's page.</Text> : (
+          <Field mt={5} label="Payout wallet address" isRequired error={shown.payout}
+            help="Receives your USDT after the event is settled. It cannot be changed once the event is approved, so check every character.">
+            {input("payout", { fontFamily: "mono", placeholder: "0x", autoComplete: "off", spellCheck: false })}
+          </Field>
+        )}
       </Card>
       {failure && <Notice status="error">{failure}</Notice>}
       {showErrors && Object.keys(errors).length > 0 && <Notice status="warning">Check the highlighted fields.</Notice>}
@@ -177,7 +186,7 @@ function Form() {
 export default function RequestEvent() {
   const session = useSession("/organizer");
   return (
-    <Page title="Request an event" intro="ChainPass reviews each event. Price, times, resale rules and the payout address are fixed once it is approved.">
+    <Page title="Request an event" intro="ChainPass reviews each event. Price, times and resale rules are fixed once it is approved.">
       {session.status === "loading" ? <Loading label="Loading" /> : session.status === "out" ? <OrganizerSignIn onDone={session.reload} />
         : session.status === "error" ? <Notice status="error">{session.error}</Notice> : <Form />}
     </Page>

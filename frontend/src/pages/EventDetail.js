@@ -5,7 +5,7 @@ import { DesignArt, EventArt } from "../components/Art";
 import MintSuccess from "../components/MintSuccess";
 import PayButton, { useGetTestMoney } from "../components/PayButton";
 import ResaleList from "../components/ResaleList";
-import { Address, Availability, Card, EmptyState, Notice, Price, RateNote, Ready, Row, StageBadge, TxLink } from "../components/ui";
+import { Address, Availability, Card, EmptyState, Notice, Pill, Price, RateNote, Ready, Row, StageBadge, TxLink, useTitle } from "../components/ui";
 import { ADDRESSES } from "../config";
 import { useChainPass } from "../context/ChainPass";
 import { useEvent } from "../context/useEvent";
@@ -136,6 +136,7 @@ function ResaleTickets({ event }) {
 function Detail() {
   const { serverDown } = useChainPass();
   const event = useEvent();
+  useTitle(event?.name);
   if (!event) {
     return <EmptyState title="Event not found" action={<Button as={RouterLink} to="/events">Browse events</Button>}>There is no event with this number on this network.</EmptyState>;
   }
@@ -145,7 +146,7 @@ function Detail() {
       <Grid templateColumns={{ base: "minmax(0,1fr)", lg: "minmax(0,1fr) 360px" }} gap={10} alignItems="start">
         <Stack spacing={8}>
           <Box>
-            <StageBadge event={event} />
+            <HStack><StageBadge event={event} />{event.category && <Pill colorScheme="purple">{event.category}</Pill>}</HStack>
             <Heading as="h1" size="xl" mt={3} overflowWrap="anywhere">{event.name}</Heading>
             {event.artist && <Text mt={1} fontSize="xl" fontWeight={700} color="brand.600">{event.artist}</Text>}
             <Text mt={2} fontSize="lg" color="navy.600">{formatDate(event.startsAt, { dateStyle: "full", timeStyle: "short" })}</Text>
@@ -190,7 +191,7 @@ function Detail() {
             <Box as="dl">
               <Row label="Event number">{event.id}</Row>
               <Row label="Ticket and escrow contract"><Address value={ADDRESSES.tickets} /></Row>
-              <Row label="Organizer's payout wallet"><Address value={event.payout} /></Row>
+              <Row label="Organizer's payout">{event.paidByPlatform ? <>Through ChainPass <Address value={event.payout} /></> : <Address value={event.payout} />}</Row>
               <Row label="Held in escrow now">{formatUsdt(event.escrow)}</Row>
             </Box>
           </Card>

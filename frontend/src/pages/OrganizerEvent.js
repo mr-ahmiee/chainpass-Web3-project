@@ -7,7 +7,8 @@ import { useEvent } from "../context/useEvent";
 import { useSession } from "../context/useSession";
 import { STATE, formatDate, formatDuration } from "../lib/chain";
 
-function nextStep(event) {
+function nextStep(event, payment) {
+  if (event.paidByPlatform && event.state === STATE.SETTLED) return payment ? `ChainPass paid you by ${payment.method.toLowerCase()} on ${formatDate(payment.at)}. ${payment.note}` : "Settled. ChainPass has the money and will pay you directly.";
   return {
     [STATE.DRAFT]: "Approved, but not on sale yet.",
     [STATE.ACTIVE]: `After the event ends, ${formatDate(event.endsAt)}, ChainPass marks it completed. You are paid once ${formatDuration(event.disputeWindow)} have passed for problem reports.`,
@@ -36,8 +37,8 @@ function View() {
       <Stack spacing={6}>
         <Card>
           <HStack mb={3}><Heading as="h2" size="md">Status</Heading><StageBadge event={event} /></HStack>
-          <Text>{nextStep(event)}</Text>
-          <Text mt={2} fontSize="sm" color="navy.500">Payout wallet: <Address value={event.payout} />. To cancel the event or add gate staff, contact ChainPass.</Text>
+          <Text>{nextStep(event, data.organizerPayment)}</Text>
+          <Text mt={2} fontSize="sm" color="navy.500">{event.paidByPlatform ? "ChainPass pays you directly, so you need no wallet." : <>Payout wallet: <Address value={event.payout} />.</>} To cancel the event or add gate staff, contact ChainPass.</Text>
         </Card>
         <MoneyStats event={event} />
         <EventTables report={data} error={error} />

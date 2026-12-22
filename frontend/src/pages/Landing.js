@@ -5,10 +5,11 @@ import {
 import { Link as RouterLink } from "react-router-dom";
 import Activity, { LiveDot } from "../components/Activity";
 import { DesignArt } from "../components/Art";
-import { EventCard, Loading } from "../components/ui";
+import Sponsors from "../components/Sponsors";
+import { EventCard, Loading, useTitle } from "../components/ui";
 import { IS_DEPLOYED, isHidden } from "../config";
 import { useChainPass } from "../context/ChainPass";
-import { clock } from "../lib/chain";
+import { CATEGORIES, clock } from "../lib/chain";
 import { parseUsdt } from "../lib/money";
 
 const SAMPLES = [
@@ -31,6 +32,7 @@ const FAQ = [
   ["Who holds my money?", "The ChainPass contract. It can pay the organizer and the platform fee after a completed event, or refund ticket holders after a cancelled one. ChainPass decides which of the two applies, but cannot send the money anywhere else."],
   ["What happens if an event is cancelled?", "The current ticket holder collects the original ticket price plus the royalty and platform fee held from resales of that ticket. Any extra profit a reseller already received is not refunded, and each listing shows the refund you would get."],
   ["Can someone copy my QR code?", "A copy stops working after a few minutes, and each ticket is let in only once. Don't share a live QR code: whoever is scanned first gets in."],
+  ["Does an organizer need a crypto wallet?", "No. An organizer signs in with a username and password. Without a wallet, ChainPass pays their share directly after the event."],
   ["When does the organizer get paid?", "After the event ends, ChainPass marks it completed and a waiting period for problem reports passes."],
   ["Can I pay in rupees?", "Not yet. PKR amounts are estimates to help you compare. Prices are fixed in USDT and do not change with the exchange rate."],
   ["What if the gate has no internet?", "The scanner shows Cannot verify and never shows Valid. Staff then follow the event's fallback procedure."],
@@ -76,7 +78,7 @@ const FAN = [["-9deg", "-22%", "4%", 0], ["8deg", "22%", "4%", 1.3], ["0deg", "0
 /** Real ticket designs from the next events, or the drawing when nothing is on sale */
 function Hero() {
   const { events } = useChainPass();
-  const next = (events || []).filter((e) => e.onSale && e.ref && !isHidden(e.id)).sort((a, b) => a.startsAt - b.startsAt);
+  const next = (events || []).filter((e) => e.onSale && e.ref && !isHidden(e.id)).sort((a, b) => b.featured - a.featured || a.startsAt - b.startsAt);
   if (!next.length) return <Image src="/hero.jpg" alt="Illustration of a concertgoer holding a phone with a ticket QR code outside a venue" borderRadius="20px" w="100%" sx={{ aspectRatio: "16/9" }} objectFit="cover" />;
   // The best type of up to three events, so the pictures differ
   const picks = [0, 1, 2].map((i) => next[i % next.length]).map((event, i) => ({ event, tier: Math.max(0, event.tiers.length - 1 - Math.floor(i / next.length)) }));
@@ -101,8 +103,8 @@ function UpcomingEvents() {
   if (IS_DEPLOYED && !events && !loadError) return <Loading />;
   const upcoming = (events || [])
     .filter((e) => e.onSale && e.startsAt > clock() && !isHidden(e.id))
-    .sort((a, b) => a.startsAt - b.startsAt)
-    .slice(0, 3);
+    .sort((a, b) => b.featured - a.featured || a.startsAt - b.startsAt)
+    .slice(0, 6);
   return (
     <>
       {!upcoming.length && (
@@ -126,7 +128,22 @@ const Result = ({ color, title, children }) => (
   </Box>
 );
 
+const LABELS = { University: "University events", Business: "Tech and business", Food: "Food festivals" };
+const Categories = () => (
+  <SimpleGrid columns={{ base: 2, md: 4 }} spacing={{ base: 3, md: 5 }}>
+    {CATEGORIES.map((name) => (
+      <Link key={name} as={RouterLink} to={`/events?type=${name}`} position="relative" borderRadius="16px" overflow="hidden" sx={{ aspectRatio: { base: "1.15", md: "1.5" } }}
+        _hover={{ textDecoration: "none", "& img": { transform: "scale(1.08)" } }}>
+        <Image src={`/categories/${name.toLowerCase()}.jpg`} alt="" loading="lazy" w="100%" h="100%" objectFit="cover" transition="transform .6s" />
+        <Box position="absolute" inset={0} bg="linear-gradient(180deg, transparent 40%, rgba(7,13,26,.85))" />
+        <Text position="absolute" left={4} bottom={3} color="white" fontWeight={800} fontSize={{ base: "md", md: "xl" }}>{LABELS[name] || name}</Text>
+      </Link>
+    ))}
+  </SimpleGrid>
+);
+
 export default function Landing() {
+  useTitle(null);
   return (
     <>
       <Section bg="navy.900" color="white">
@@ -155,12 +172,19 @@ export default function Landing() {
         <UpcomingEvents />
       </Section>
 
+      <Section bg="white">
+        <Title intro="Concerts, qawwali nights, university events, sports and more.">Find your kind of event</Title>
+        <Categories />
+      </Section>
+
+      <Sponsors />
+
       {IS_DEPLOYED && (
         <Section bg="navy.50">
           <Title intro="Every sale and resale is a public transaction that anyone can check.">
             <HStack as="span" display="inline-flex" spacing={4}><LiveDot /><span>Live from the blockchain</span></HStack>
           </Title>
-          <Box maxW="760px"><Activity /></Box>
+          <Activity />
         </Section>
       )}
 
@@ -217,7 +241,7 @@ export default function Landing() {
         <SimpleGrid columns={{ base: 1, md: 2 }} spacing={8}>
           <Fact title="Set your own rules">Choose supply, price, resale range and royalty when you request the event.</Fact>
           <Fact title="See sales as they happen">Follow tickets sold, resales, royalties, check-ins and the money held in escrow.</Fact>
-          <Fact title="No wallet to sign in">Use a username and password. You only need a wallet address to be paid to.</Fact>
+          <Fact title="No wallet to sign in">Use a username and password. You can be paid to a wallet, or directly by ChainPass.</Fact>
           <Fact title="Refunds are covered">Ticket money stays in the contract, so it is there if an event has to be cancelled.</Fact>
         </SimpleGrid>
         <Button as={RouterLink} to="/organizer/new" mt={10} size="lg">Request an event</Button>
