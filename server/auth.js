@@ -6,10 +6,12 @@ const HOURS = { organizer: 24 * 7, admin: 8, staff: 16 };
 const sha256 = (text) => crypto.createHash("sha256").update(text).digest("hex");
 const seconds = () => Math.floor(Date.now() / 1000);
 
+// scrypt with 32 MB of memory and three passes, one of the settings OWASP recommends
 async function hashPassword(password, salt = crypto.randomBytes(16)) {
-  const key = await scrypt(password, salt, 64, { N: 32768, r: 8, p: 1, maxmem: 64 * 1024 * 1024 });
+  const key = await scrypt(password.normalize("NFKC"), salt, 64, { N: 32768, r: 8, p: 3, maxmem: 64 * 1024 * 1024 });
   return `${salt.toString("hex")}:${key.toString("hex")}`;
 }
+const isPasswordHash = (text) => /^[0-9a-f]{32}:[0-9a-f]{128}$/.test(text);
 
 async function checkPassword(password, stored) {
   // Unknown users take the same time as known ones
@@ -18,6 +20,8 @@ async function checkPassword(password, stored) {
   const expected = Buffer.from(stored || "x".repeat(actual.length));
   return actual.length === expected.length && crypto.timingSafeEqual(actual, expected) && Boolean(stored);
 }
+
+const sameText = (a, b) => crypto.timingSafeEqual(Buffer.from(sha256(a)), Buffer.from(sha256(b)));
 
 // Letters and digits that are hard to confuse; 16 of them are about 79 bits
 const ALPHABET = "23456789ABCDEFGHJKMNPQRSTVWXYZ";
@@ -36,39 +40,37 @@ function createSessions(db, secureCookies) {
     return found ? sha256(found.split("=")[1]) : null;
   };
   return {
-    start(res, kind, subject) {
+    async start(res, kind, subject) {
       const token = crypto.randomBytes(32).toString("hex");
       const maxAge = HOURS[kind] * 3600;
-      db.run("DELETE FROM sessions WHERE expires_at < ?", seconds());
-      db.run("INSERT INTO sessions VALUES (?, ?, ?, ?)", sha256(token), kind, String(subject), seconds() + maxAge);
+      await db.run("DELETE FROM sessions WHERE expires_at < ?", seconds());
+      await db.run("INSERT INTO sessions VALUES (?, ?, ?, ?)", sha256(token), kind, String(subject), seconds() + maxAge);
       res.appendHeader("Set-Cookie", cookie(kind, token, maxAge));
     },
-    subject(req, kind) {
+    async subject(req, kind) {
       const hash = read(req, kind);
       if (!hash) return null;
-      return db.get("SELECT subject FROM sessions WHERE token_hash = ? AND kind = ? AND expires_at > ?", hash, kind, seconds())?.subject || null;
+      return (await db.get("SELECT subject FROM sessions WHERE token_hash = ? AND kind = ? AND expires_at > ?", hash, kind, seconds()))?.subject || null;
     },
-    end(req, res, kind) {
+    async end(req, res, kind) {
       const hash = read(req, kind);
-      if (hash) db.run("DELETE FROM sessions WHERE token_hash = ?", hash);
+      if (hash) await db.run("DELETE FROM sessions WHERE token_hash = ?", hash);
       res.appendHeader("Set-Cookie", cookie(kind, "", 0));
     },
   };
 }
 
-/** Allows `max` attempts per key in each window. Kept in memory, so it covers one server process. */
-function createLimiter(max, windowMs) {
-  const attempts = new Map();
-  return (key) => {
-    const now = Date.now();
-    if (attempts.size > 10000) for (const [k, v] of attempts) if (v.until < now) attempts.delete(k);
-    const entry = attempts.get(key);
-    if (!entry || entry.until < now) {
-      attempts.set(key, { count: 1, until: now + windowMs });
-      return true;
-    }
-    return ++entry.count <= max;
-  };
-}
+const WINDOW = 15 * 60;
+/** Allows `max` attempts per key every 15 minutes. Kept in the database, so it covers every copy of the server. */
+const createLimiter = (db, name, max) => async (key) => {
+  const now = seconds();
+  if (Math.random() < 0.02) await db.run("DELETE FROM attempts WHERE ends_at < ?", now);
+  // Emails and network addresses are only stored as a hash
+  const { count } = await db.get(`INSERT INTO attempts VALUES (?, 1, ?) ON CONFLICT (key) DO UPDATE SET
+    count = CASE WHEN attempts.ends_at < ? THEN 1 ELSE attempts.count + 1 END,
+    ends_at = CASE WHEN attempts.ends_at < ? THEN excluded.ends_at ELSE attempts.ends_at END RETURNING count`,
+    sha256(`${name}|${key}`), now + WINDOW, now, now);
+  return count <= max;
+};
 
-module.exports = { hashPassword, checkPassword, createStaffCode, hashStaffCode, createSessions, createLimiter, seconds };
+module.exports = { hashPassword, checkPassword, isPasswordHash, sameText, createStaffCode, hashStaffCode, createSessions, createLimiter, seconds };

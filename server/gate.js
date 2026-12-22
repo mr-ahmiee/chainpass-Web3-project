@@ -42,7 +42,7 @@ function createGate({ db, chain, config }) {
     const { problem, code, signer } = readCode(text, staff.event_id);
     if (problem) return problem;
 
-    const earlier = redemption(code.ticketId);
+    const earlier = await redemption(code.ticketId);
     if (earlier) {
       // The same scan sent again because the first reply was lost. It is the same guest, not a second entry.
       const sameScan = earlier.scan_id === scanId && earlier.staff_id === staff.id && earlier.signature === code.signature;
@@ -60,10 +60,10 @@ function createGate({ db, chain, config }) {
     if (owner !== signer) return invalid("This QR code was not made by the ticket's current owner.", code);
 
     const at = seconds();
-    const { changes } = db.run(
+    const changes = await db.run(
       "INSERT INTO redemptions VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (ticket_id) DO NOTHING",
       code.ticketId, code.eventId, staff.id, owner, scanId, code.signature, at);
-    return changes === 1 ? { result: "valid", ticketId: code.ticketId, owner, at } : used(redemption(code.ticketId));
+    return changes === 1 ? { result: "valid", ticketId: code.ticketId, owner, at } : used(await redemption(code.ticketId));
   }
 
   return {
@@ -75,7 +75,7 @@ function createGate({ db, chain, config }) {
         if (!(error instanceof ChainUnavailable)) throw error;
         outcome = { result: "unknown", reason: "The blockchain could not be reached, so this ticket was not checked.", ticketId: parseEntryCode(text)?.ticketId };
       }
-      db.run("INSERT INTO scans (event_id, staff_id, ticket_id, result, reason, at) VALUES (?, ?, ?, ?, ?, ?)",
+      await db.run("INSERT INTO scans (event_id, staff_id, ticket_id, result, reason, at) VALUES (?, ?, ?, ?, ?, ?)",
         staff.event_id, staff.id, outcome.ticketId ?? null, outcome.result, outcome.reason ?? null, seconds());
       return outcome;
     },
@@ -83,7 +83,7 @@ function createGate({ db, chain, config }) {
     /** Tells the holder of a signed code whether that ticket was checked in. The signature keeps attendance private. */
     async status(text) {
       const { code, signer } = readCode(text);
-      const row = code && redemption(code.ticketId);
+      const row = code && (await redemption(code.ticketId));
       return { checkedInAt: row && row.owner === signer ? row.at : null };
     },
   };

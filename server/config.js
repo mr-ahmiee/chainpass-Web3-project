@@ -1,40 +1,60 @@
 const fs = require("fs");
+const os = require("os");
 const path = require("path");
+const { isPasswordHash } = require("./auth");
 require("dotenv").config({ path: path.join(__dirname, "..", ".env") });
 
-const CONTRACTS = path.join(__dirname, "..", "frontend", "src", "contracts");
+const { abi } = require("../frontend/src/contracts/ChainPassTickets.json");
 const NETWORKS = {
   31337: { name: "Hardhat Local", rpcUrl: "http://127.0.0.1:8545" },
-  11155111: { name: "Sepolia", rpcUrl: "https://ethereum-sepolia-rpc.publicnode.com" },
+  // The first one forgets logs after a few days. The second keeps them and is only asked for sales history.
+  11155111: { name: "Sepolia", rpcUrl: "https://ethereum-sepolia-rpc.publicnode.com", historyUrl: "https://eth-sepolia-testnet.api.pocket.network" },
 };
+// Account #0 of every local Hardhat chain. This key is printed in Hardhat's documentation and is worthless elsewhere.
+const LOCAL_OPERATOR = "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80";
 
 function loadConfig(env = process.env) {
   const chainId = Number(env.CHAIN_ID || 31337);
   if (!NETWORKS[chainId]) throw new Error(`Unsupported CHAIN_ID ${chainId}. Only test networks are supported.`);
-  const file = env.DEPLOYMENTS_FILE || path.join(CONTRACTS, "deployments.json");
-  const deployment = JSON.parse(fs.readFileSync(file))[chainId];
+  const isLocal = chainId === 31337;
+  const deployments = env.DEPLOYMENTS_FILE ? JSON.parse(fs.readFileSync(env.DEPLOYMENTS_FILE)) : require("../frontend/src/contracts/deployments.json");
+  const deployment = deployments[chainId];
   if (!deployment?.tickets) throw new Error(`ChainPass is not deployed on ${NETWORKS[chainId].name}. Run the deploy script first.`);
-  const sepoliaUrl = chainId === 11155111 ? env.SEPOLIA_RPC_URL : undefined;
+
+  // Vercel sets VERCEL. Its servers keep no files, so data must live in a hosted database.
+  const hosted = Boolean(env.VERCEL);
+  const databaseUrl = env.DATABASE_URL || env.POSTGRES_URL;
+  if (hosted && !databaseUrl) throw new Error("Set DATABASE_URL to a PostgreSQL database.");
+  if (env.ADMIN_PASSWORD_HASH && !isPasswordHash(env.ADMIN_PASSWORD_HASH)) throw new Error("ADMIN_PASSWORD_HASH is not valid. Create it with: npm run admin:password");
+
   const port = Number(env.PORT || 4000);
-  const publicUrl = (env.PUBLIC_URL || `http://localhost:${port}`).replace(/\/$/, "");
+  const hostedUrl = env.VERCEL_PROJECT_PRODUCTION_URL && `https://${env.VERCEL_PROJECT_PRODUCTION_URL}`;
+  if (hosted && !env.PUBLIC_URL && !hostedUrl) throw new Error("Set PUBLIC_URL to the https address of this website.");
   return {
     chainId,
-    isLocal: chainId === 31337,
+    isLocal,
     network: NETWORKS[chainId].name,
-    rpcUrl: env.RPC_URL || sepoliaUrl || NETWORKS[chainId].rpcUrl,
+    rpcUrl: env.RPC_URL || (isLocal ? null : env.SEPOLIA_RPC_URL) || NETWORKS[chainId].rpcUrl,
+    historyUrl: NETWORKS[chainId].historyUrl || null,
     contract: deployment.tickets,
     deployBlock: deployment.block,
-    abi: JSON.parse(fs.readFileSync(path.join(CONTRACTS, "ChainPassTickets.json"))).abi,
+    abi,
     port,
     // Where wallets and marketplaces reach this server
-    publicUrl,
-    secureCookies: env.SECURE_COOKIES === "true",
-    // One database per deployment, so data never mixes between contracts
-    database: env.DATABASE || path.join(__dirname, "data", `${chainId}-${deployment.tickets.slice(2, 10).toLowerCase()}.sqlite`),
-    artFolder: env.ART_DIR || path.join(__dirname, "data", "art"),
+    publicUrl: (env.PUBLIC_URL || hostedUrl || `http://localhost:${port}`).replace(/\/$/, ""),
+    secureCookies: hosted || env.SECURE_COOKIES === "true",
+    // Vercel replaces x-real-ip with the visitor's real address. Elsewhere anyone could fake that header.
+    trustProxy: hosted,
+    // On your computer: one file per deployment, so data never mixes between contracts
+    database: databaseUrl || env.DATABASE || path.join(__dirname, "data", `${chainId}-${deployment.tickets.slice(2, 10).toLowerCase()}.sqlite`),
+    artFolder: env.ART_DIR || (hosted ? path.join(os.tmpdir(), "chainpass-art") : path.join(__dirname, "data", "art")),
     pinataJwt: env.PINATA_JWT || null,
     website: env.WEBSITE_DIR || path.join(__dirname, "..", "frontend", "build"),
     fixedPkrRate: env.FIXED_PKR_RATE ? Number(env.FIXED_PKR_RATE) : null,
+    admin: env.ADMIN_EMAIL && env.ADMIN_PASSWORD_HASH ? { email: env.ADMIN_EMAIL.trim().toLowerCase(), passwordHash: env.ADMIN_PASSWORD_HASH } : null,
+    // Sends the admin's transactions. Never leaves the server.
+    operatorKey: env.OPERATOR_PRIVATE_KEY || (isLocal ? LOCAL_OPERATOR : null),
+    maxAttempts: Number(env.MAX_ATTEMPTS || 100),
   };
 }
 

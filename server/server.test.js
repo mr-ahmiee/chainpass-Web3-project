@@ -1,4 +1,5 @@
-// Server tests against a real local blockchain on port 8547: npm run test:server
+// Server tests against a real local blockchain: npm run test:server
+// With TEST_POSTGRES=1 the same tests use a real PostgreSQL server, like the hosted version: npm run test:server:postgres
 const { after, before, test } = require("node:test");
 const assert = require("node:assert/strict");
 const crypto = require("crypto");
@@ -10,27 +11,44 @@ const { execFileSync, spawn } = require("child_process");
 const { ethers } = require("ethers");
 const { loadConfig } = require("./config");
 const { createApp } = require("./app");
+const { ChainUnavailable, createChain } = require("./chain");
 const { createRate } = require("./rate");
 const { createPinata } = require("./storage");
 const { readImage, sha256 } = require("./artwork");
 const { openDatabase } = require("./db");
+const { hashPassword } = require("./auth");
+const { fetchImage } = require("./fetch-image");
+const { serialOf } = require("./serial");
 
 const ROOT = path.join(__dirname, "..");
 const HARDHAT = path.join(ROOT, "node_modules/hardhat/internal/cli/bootstrap.js");
-const NODE_URL = "http://127.0.0.1:8547";
+const POSTGRES = process.env.TEST_POSTGRES === "1";
+const PORT = POSTGRES ? 8557 : 8547;
+const NODE_URL = `http://127.0.0.1:${PORT}`;
+const ADMIN = { email: "admin@chainpass.test", password: "correct horse battery" };
 const DAY = 86400;
 const usdt = (n) => ethers.utils.parseUnits(String(n), 6);
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "chainpass-"));
 
-let node, proxy, provider, config, tickets, token, wallets, apps;
+let postgres, node, proxy, provider, config, tickets, token, wallets, apps;
 let online = true;
+let logsWork = true;
 
 // Sits between the server and the blockchain, so a test can cut the connection
 function startProxy() {
   return new Promise((resolve) => {
     proxy = http.createServer((req, res) => {
       if (!online) return req.socket.destroy();
-      req.pipe(http.request(NODE_URL, { method: "POST", headers: req.headers }, (r) => { res.writeHead(r.statusCode, r.headers); r.pipe(res); }).on("error", () => res.destroy()));
+      if (!logsWork) {
+        const chunks = [];
+        req.on("data", (c) => chunks.push(c)).on("end", async () => {
+          const body = Buffer.concat(chunks).toString();
+          const pruned = { jsonrpc: "2.0", id: JSON.parse(body).id, error: { code: 4444, message: "pruned history unavailable" } };
+          res.writeHead(200, { "Content-Type": "application/json" }).end(body.includes("eth_getLogs") ? JSON.stringify(pruned) : await (await fetch(NODE_URL, { method: "POST", headers: { "Content-Type": "application/json" }, body })).text());
+        });
+        return undefined;
+      }
+      return req.pipe(http.request(NODE_URL, { method: "POST", headers: req.headers }, (r) => { res.writeHead(r.statusCode, r.headers); r.pipe(res); }).on("error", () => res.destroy()));
     }).listen(0, "127.0.0.1", () => resolve(`http://127.0.0.1:${proxy.address().port}`));
   });
 }
@@ -46,7 +64,7 @@ function client(app = apps[0]) {
     for (const line of response.headers.getSetCookie()) { const [, k, v] = /^([^=]+)=([^;]*)/.exec(line); cookies.set(k, v); }
     return { status: response.status, body: await response.json() };
   };
-  return { get: (url) => call("GET", url), post: (url, body = {}, headers) => call("POST", url, body, headers) };
+  return { cookie: () => [...cookies].map((c) => c.join("=")).join("; "), get: (url) => call("GET", url), post: (url, body = {}, headers) => call("POST", url, body, headers) };
 }
 
 const now = async () => Math.max((await provider.getBlock("latest")).timestamp, Math.floor(Date.now() / 1000));
@@ -60,11 +78,12 @@ async function entryCode(wallet, ticketId, o = {}) {
 }
 const scan = (staff, code, scanId = crypto.randomUUID()) => staff.post("/gate/scan", { code, scanId }).then((r) => r.body);
 
-async function adminClient(wallet = wallets.admin) {
-  const c = client();
-  const { body } = await c.post("/admin/challenge", { address: wallet.address });
-  const login = await c.post("/admin/login", { nonce: body.nonce, signature: await wallet.signMessage(body.message) });
-  return Object.assign(c, { login });
+// Signs in from its own address, because sign-ins are limited per address
+let adminLogins = 0;
+async function adminClient(app) {
+  const c = client(app);
+  assert.equal((await c.post("/admin/login", ADMIN, { "x-real-ip": `10.1.0.${++adminLogins}` })).status, 200);
+  return c;
 }
 async function staffClient(admin, eventId, app) {
   const { body } = await admin.post(`/admin/events/${eventId}/staff`, { name: "Gate" });
@@ -77,9 +96,9 @@ const requestBody = async (o = {}) => {
   return { name: "Campus Night", artist: "The Band", description: "Bands", venue: "Hall", city: "Wah Cantt", theme: "stage", timeZone: "Asia/Karachi", startsAt: t + 3 * DAY, checkInAt: t + 2 * DAY, endsAt: t + 4 * DAY,
     price: "10000000", supply: 50, canBeResold: true, minResalePrice: "5000000", maxResalePrice: "15000000", royaltyBps: 500, payout: wallets.organizer.address, ...o };
 };
+const VIP = { price: "25000000", supply: 5 }, PLATINUM = { price: "60000000", supply: 2 };
 let accounts = 0;
 async function organizerClient(name) {
-  // Each server limits sign-ups per address, and all tests share one address
   const c = client(apps[accounts++ % 2]);
   assert.equal((await c.post("/organizer/register", { username: name, password: "long enough password" })).status, 200);
   return c;
@@ -90,19 +109,26 @@ async function liveEvent(organizer, { openCheckIn = true, buyers = [], body } = 
   const t = request.terms;
   await wait(tickets.connect(wallets.admin).createTieredEvent({ ...t, payout: request.payout, disputeWindow: 600, detailsHash: request.detailsHash }, t.tiers.map((x) => ({ ...x, sold: 0 })), true));
   const id = +(await tickets.eventCount());
-  for (const b of buyers) await wait(b.wallet ? tickets.connect(b.wallet).purchaseTier(id, b.tier) : tickets.connect(b).purchaseTicket(id));
+  for (const b of buyers) await wait(b.wallet ? tickets.connect(b.wallet).purchaseTickets(id, b.tier, 1) : tickets.connect(b).purchaseTicket(id));
   if (openCheckIn) { await provider.send("evm_setNextBlockTimestamp", [t.checkInAt]).catch(() => {}); await provider.send("evm_mine", []); }
   return { id, request };
 }
 
 before(async () => {
-  node = spawn(process.execPath, [HARDHAT, "node", "--port", "8547"], { cwd: ROOT, stdio: "ignore" });
+  node = spawn(process.execPath, [HARDHAT, "node", "--port", String(PORT)], { cwd: ROOT, stdio: "ignore" });
   provider = new ethers.providers.StaticJsonRpcProvider(NODE_URL, 31337);
   provider.pollingInterval = 50;
   for (let i = 0; i < 80 && !(await provider.getBlockNumber().then(() => true, () => false)); i++) await new Promise((r) => setTimeout(r, 250));
   const env = { ...process.env, LOCAL_RPC_URL: NODE_URL, DEPLOYMENTS_FILE: path.join(dir, "deployments.json") };
   execFileSync(process.execPath, [HARDHAT, "run", "scripts/deploy.js", "--network", "localhost"], { cwd: ROOT, env, stdio: "ignore" });
-  config = { ...loadConfig({ DEPLOYMENTS_FILE: env.DEPLOYMENTS_FILE, RPC_URL: await startProxy(), DATABASE: path.join(dir, "test.sqlite"), ART_DIR: path.join(dir, "art"), PUBLIC_URL: "https://chainpass.test/", FIXED_PKR_RATE: "280" }) };
+  if (POSTGRES) {
+    const { default: Embedded } = await import("embedded-postgres");
+    postgres = new Embedded({ databaseDir: path.join(dir, "postgres"), user: "test", password: "test", port: 5439, persistent: false, onLog() {}, onError() {} });
+    await postgres.initialise();
+    await postgres.start();
+    await postgres.createDatabase("chainpass");
+  }
+  config = { ...loadConfig({ DATABASE_URL: POSTGRES ? "postgres://test:test@127.0.0.1:5439/chainpass" : "", MAX_ATTEMPTS: "1000", ADMIN_EMAIL: "Admin@ChainPass.test", ADMIN_PASSWORD_HASH: await hashPassword(ADMIN.password), DEPLOYMENTS_FILE: env.DEPLOYMENTS_FILE, RPC_URL: await startProxy(), DATABASE: path.join(dir, "test.sqlite"), ART_DIR: path.join(dir, "art"), PUBLIC_URL: "https://chainpass.test/", FIXED_PKR_RATE: "280" }), trustProxy: true };
   // Hardhat's public test phrase
   const wallet = (i) => ethers.Wallet.fromMnemonic("test test test test test test test test test test test junk", `m/44'/60'/0'/0/${i}`).connect(provider);
   wallets = { admin: wallet(0), organizer: wallet(1), ahmed: wallet(2), sami: wallet(3), stranger: wallet(4) };
@@ -112,7 +138,13 @@ before(async () => {
   // Two servers on one database, like two gates handled by two processes
   apps = await Promise.all([0, 1].map(() => new Promise((resolve) => { const a = createApp(config).listen(0, "127.0.0.1", () => resolve(a)); })));
 });
-after(() => { apps?.forEach((a) => { a.closeAllConnections(); a.close(); }); proxy?.close(); node?.kill(); });
+after(async () => {
+  for (const a of apps || []) { a.closeAllConnections(); await new Promise((resolve) => a.close(resolve)); }
+  proxy?.close(); node?.kill();
+  // Lets the last database connections close first
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  await postgres?.stop();
+});
 
 test("organizer accounts need no wallet, and stay separate", async () => {
   const a = await organizerClient("org-a"), b = await organizerClient("org-b");
@@ -150,18 +182,97 @@ test("bad event requests are refused", async () => {
     assert.equal((await org.post("/organizer/requests", await requestBody(o))).status, 400, JSON.stringify(o));
 });
 
-test("only wallets with an on-chain role are admins", async () => {
-  const stranger = await adminClient(wallets.stranger);
-  assert.equal(stranger.login.status, 403);
-  assert.equal((await stranger.get("/admin")).status, 401);
-  const admin = await adminClient();
-  assert.equal((await admin.get("/admin")).status, 200);
-  // A login code works once
+test("one administrator, with a password, a limit on guesses and no way to sign up", async () => {
+  const from = (ip) => ({ "x-real-ip": ip });
   const c = client();
-  const { body } = await c.post("/admin/challenge", { address: wallets.admin.address });
-  const login = { nonce: body.nonce, signature: await wallets.admin.signMessage(body.message) };
-  assert.equal((await c.post("/admin/login", login)).status, 200);
-  assert.equal((await client().post("/admin/login", login)).status, 401);
+  for (const body of [{ ...ADMIN, password: "wrong" }, { ...ADMIN, email: "other@chainpass.test" }, { email: ADMIN.email }, {}, { email: ["x"], password: {} }])
+    assert.equal((await c.post("/admin/login", body, from("10.2.0.1"))).status, 401);
+  assert.equal((await c.get("/admin")).status, 401);
+  for (const url of ["/admin/register", "/admin/signup", "/admin/challenge"]) assert.equal((await c.post(url, ADMIN)).status, 404);
+  // An organizer session, or one with a changed cookie name, is not an admin session
+  const org = await organizerClient("not-admin");
+  assert.equal((await org.get("/admin")).status, 401);
+  assert.equal((await org.post("/admin/events/1/action", { action: "cancel" })).status, 401);
+
+  const response = await fetch(`http://127.0.0.1:${apps[0].address().port}/api/admin/login`, { method: "POST", headers: { "Content-Type": "application/json", ...from("10.2.0.2") }, body: JSON.stringify(ADMIN) });
+  const [cookie] = response.headers.getSetCookie();
+  assert.match(cookie, /^chainpass_admin=[0-9a-f]{64}; Path=\/api; HttpOnly; SameSite=Strict; Max-Age=28800$/);
+  assert.equal((await client().get("/admin")).status, 401);
+  assert.equal((await fetch(`http://127.0.0.1:${apps[1].address().port}/api/organizer`, { headers: { Cookie: cookie.split(";")[0].replace("admin", "organizer") } })).status, 401);
+
+  const admin = await adminClient();
+  const { body } = await admin.get("/admin");
+  assert.equal(body.email, ADMIN.email);
+  assert.deepEqual([body.operator.address, body.operator.isManager, body.operator.isSettler], [wallets.admin.address, true, true]);
+  assert.doesNotMatch(JSON.stringify(body), /passwordHash|privateKey|ac0974bec39a17e3/i);
+  await admin.post("/admin/logout");
+  assert.equal((await admin.get("/admin")).status, 401);
+
+  // Ten guesses per address, counted by both servers together
+  let last;
+  for (let i = 0; i < 11; i++) last = await client(apps[i % 2]).post("/admin/login", { ...ADMIN, password: "guess" }, from("10.2.0.3"));
+  assert.equal(last.status, 429);
+  assert.equal((await client().post("/admin/login", ADMIN, from("10.2.0.3"))).status, 429);
+  const { body: log } = await (await adminClient()).get("/admin/audit");
+  assert.ok(log.audit.some((x) => x.action === "failed sign-in"));
+});
+
+test("a new admin password ends older sessions, and secure cookies are marked", async () => {
+  const admin = await adminClient();
+  const other = createApp({ ...config, secureCookies: true, admin: { ...config.admin, passwordHash: await hashPassword("another password") } });
+  await new Promise((resolve) => other.listen(0, "127.0.0.1", resolve));
+  const missing = createApp({ ...config, admin: null });
+  await new Promise((resolve) => missing.listen(0, "127.0.0.1", resolve));
+  try {
+    assert.equal((await admin.get("/admin")).status, 200);
+    const url = `http://127.0.0.1:${other.address().port}/api/admin`;
+    assert.equal((await fetch(url, { headers: { Cookie: admin.cookie() } })).status, 401);
+    const login = await fetch(`${url}/login`, { method: "POST", headers: { "Content-Type": "application/json", "x-real-ip": "10.3.0.1" }, body: JSON.stringify({ email: ADMIN.email, password: "another password" }) });
+    assert.match(login.headers.getSetCookie()[0], /; Secure$/);
+    assert.equal((await client(missing).post("/admin/login", ADMIN)).status, 503);
+    assert.equal((await fetch(`http://127.0.0.1:${missing.address().port}/api/admin`, { headers: { Cookie: admin.cookie() } })).status, 401);
+  } finally {
+    for (const app of [other, missing]) { app.closeAllConnections(); app.close(); }
+  }
+});
+
+test("the admin runs an event through the server's wallet, and every step is recorded", async () => {
+  const org = await organizerClient("managed"), admin = await adminClient();
+  const { body: request } = await org.post("/organizer/requests", await requestBody({ name: "Managed", tiers: [VIP] }));
+  const approve = (o = {}) => admin.post(`/admin/requests/${request.id}/approve`, { disputeWindow: 600, ...o });
+  assert.match((await approve()).body.error, /payout address/);
+  await admin.post(`/admin/requests/${request.id}/confirm-payout`, { note: "Called the organizer" });
+  assert.equal((await approve({ disputeWindow: -1 })).status, 400);
+  // The contract refuses this window, so nothing is sent and the request can be approved again
+  assert.match((await approve({ disputeWindow: 1 })).body.error, /Dispute window/);
+  const count = +(await tickets.eventCount());
+  const answers = await Promise.all([approve(), approve(), approve()]);
+  assert.deepEqual(answers.map((a) => a.status).sort(), [200, 409, 409], "a double tap creates one event");
+  const { hash } = answers.find((a) => a.status === 200).body;
+  assert.equal((await provider.waitForTransaction(hash)).status, 1);
+  assert.equal(+(await tickets.eventCount()), count + 1);
+  const id = count + 1;
+  assert.equal((await tickets.getEvent(id)).detailsHash, request.detailsHash);
+  await new Promise((r) => setTimeout(r, 3100));
+  assert.equal((await org.get("/organizer")).body.requests[0].status, "live");
+  assert.equal((await approve()).status, 404);
+
+  await wait(tickets.connect(wallets.ahmed).purchaseTickets(id, 1, 3));
+  const act = (action) => admin.post(`/admin/events/${id}/action`, { action });
+  for (const bad of ["settle", "complete"]) assert.equal((await act(bad)).status, 404, bad);
+  for (const bad of ["constructor", "grantRole", undefined]) assert.equal((await act(bad)).status, 400);
+  assert.equal((await act("cancel")).status, 200);
+  const before = await token.balanceOf(wallets.ahmed.address);
+  const refunds = await act("send-refunds");
+  await provider.waitForTransaction(refunds.body.hash);
+  assert.equal((await token.balanceOf(wallets.ahmed.address)).sub(before).toString(), usdt(75).toString());
+  assert.equal((await act("send-refunds")).status, 400);
+
+  const { audit } = (await admin.get("/admin/audit")).body;
+  const mine = audit.filter((x) => x.eventId === id || x.detail?.startsWith("Managed"));
+  assert.deepEqual(mine.map((x) => x.action), ["send 3 refunds", "cancel event", "approve event", "confirm payout address"]);
+  assert.equal(mine[2].txHash, hash);
+  assert.ok(mine.every((x) => x.actor === ADMIN.email));
 });
 
 test("approved events link to their request by hash", async () => {
@@ -298,7 +409,6 @@ test("before check-in, after resale and after cancellation", async () => {
 // --- Ticket pictures and metadata
 
 const base = () => `http://127.0.0.1:${apps[0].address().port}`;
-const VIP = { price: "25000000", supply: 5 }, PLATINUM = { price: "60000000", supply: 2 };
 const picture = async (url, app = apps[0]) => {
   const response = await fetch(`http://127.0.0.1:${app.address().port}/api${url}`);
   const data = Buffer.from(await response.arrayBuffer());
@@ -375,7 +485,7 @@ test("an uploaded poster is checked, saved and drawn on the ticket", async () =>
   assert.equal((await upload(jpeg, client())).status, 401);
   for (const bad of ["<svg xmlns='http://www.w3.org/2000/svg'/>", "GIF89a", "", Buffer.from("ffd8ffff", "hex"), Buffer.from("ffd8ffe00000ffe00000", "hex")]) assert.equal((await upload(bad)).status, 400);
   const tiny = Buffer.alloc(33); Buffer.from("89504e470d0a1a0a", "hex").copy(tiny); tiny.writeUInt32BE(50, 16); tiny.writeUInt32BE(50, 20);
-  assert.match((await upload(tiny)).body.error, /at least 600/);
+  assert.match((await upload(tiny)).body.error, /at least 300/);
   tiny.writeUInt32BE(50000, 16); tiny.writeUInt32BE(50000, 20);
   assert.match((await upload(tiny)).body.error, /at most 4096/);
   assert.equal((await upload(Buffer.alloc(3.5 * 1024 * 1024))).status, 413);
@@ -383,12 +493,109 @@ test("an uploaded poster is checked, saved and drawn on the ticket", async () =>
   const plain = await liveEvent(org, { openCheckIn: false, buyers: [wallets.ahmed] });
   const withPoster = await liveEvent(org, { openCheckIn: false, body: { poster: body.poster }, buyers: [wallets.ahmed] });
   const banner = await picture(`/artwork/${withPoster.request.ref}`);
-  assert.deepEqual([banner.type, sha256(banner.data)], ["image/jpeg", sha256(jpeg)]);
+  assert.deepEqual([banner.type, banner.info.width], ["image/png", 1200]);
   assert.equal((await picture(`/artwork/${plain.request.ref}`)).info.width, 1200);
   assert.notEqual(sha256((await picture(`/tickets/${plain.id * 1e6 + 1}/image.png`)).data), sha256((await picture(`/tickets/${withPoster.id * 1e6 + 1}/image.png`)).data));
   // The poster is part of the description whose hash is on the blockchain
   assert.match(JSON.stringify(withPoster.request.details), new RegExp(body.poster));
   assert.equal((await picture("/artwork/000000000000")).status, 404);
+});
+
+test("an artist image can be linked, restyled and cut out, and still differs on every ticket", async () => {
+  const org = await organizerClient("artist");
+  const linked = createApp(config, { fetchImage: async (url) => { if (url !== "https://images.example/artist.jpg") throw Object.assign(new Error("x"), { problem: "No." }); return { type: "image/jpeg", data: jpeg }; } });
+  await new Promise((resolve) => linked.listen(0, "127.0.0.1", resolve));
+  const fetchLink = (url, cookie = org.cookie()) => fetch(`http://127.0.0.1:${linked.address().port}/api/organizer/fetch-image`, { method: "POST", headers: { "Content-Type": "application/json", Cookie: cookie }, body: JSON.stringify({ url }) });
+  const good = await fetchLink("https://images.example/artist.jpg");
+  assert.equal((await good.json()).image, jpeg.toString("base64"));
+  assert.deepEqual([(await fetchLink("https://images.example/x")).status, (await fetchLink("https://images.example/artist.jpg", "")).status], [400, 401]);
+  linked.closeAllConnections(); linked.close();
+
+  const { body: { poster } } = await org.post("/organizer/posters", { image: jpeg.toString("base64") });
+  const preview = async (o) => (await org.post("/organizer/preview", { theme: "stage", startsAt: Math.floor(Date.now() / 1000), poster, ...o })).body.designs?.[0].image;
+  const designs = await Promise.all([{}, { look: "duotone" }, { look: "pop" }, { cutout: true }, { cutout: true, look: "duotone" }].map(preview));
+  assert.equal(new Set(designs).size, 5);
+  assert.equal(await preview({ look: "constructor" }), undefined);
+
+  // Ten tickets bought together: one artist image, ten different pictures and serials
+  const { id } = await liveEvent(org, { openCheckIn: false, body: { poster, cutout: true } });
+  await wait(tickets.connect(wallets.sami).purchaseTickets(id, 0, 10));
+  const ids = Array.from({ length: 10 }, (_, i) => id * 1e6 + i + 1);
+  const [files, metadata] = await Promise.all([Promise.all(ids.map((t) => picture(`/tickets/${t}/image.png?size=small`))), Promise.all(ids.map(async (t) => (await client().get(`/tickets/${t}`)).body))]);
+  assert.equal(new Set(files.map((f) => sha256(f.data))).size, 10);
+  const serials = metadata.map((m) => m.attributes.find((t) => t.trait_type === "Serial").value);
+  assert.equal(new Set(serials).size, 10);
+  assert.deepEqual(serials, ids.map(serialOf));
+  for (const serial of serials) assert.match(serial, /^CP-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$/);
+});
+
+test("image links cannot reach private addresses, and only return images", async () => {
+  for (const url of ["http://example.com/a.jpg", "file:///etc/passwd", "https://127.0.0.1/a.jpg", "https://[::1]/a", "https://[::ffff:10.0.0.1]/a", "https://169.254.169.254/latest", "https://user:pw@example.com/a", "https://example.com:8080/a", "https://0x7f000001/a", "https://2130706433/", "x", ""])
+    await assert.rejects(fetchImage(url), (error) => /https:\/\//.test(error.problem), url);
+  // A name that points inside the network is refused when the connection is made
+  await assert.rejects(fetchImage("https://localhost/a.jpg"), (error) => /could not be downloaded/.test(error.problem));
+  // Stands in for a website
+  const site = (answers) => (url, options, respond) => {
+    const [statusCode, headers, body] = answers[url.href] || [404, {}, ""];
+    const response = require("stream").Readable.from([Buffer.from(body)]);
+    setImmediate(() => respond(Object.assign(response, { statusCode, headers })));
+    return { on() {} };
+  };
+  const request = site({
+    "https://a.example/ok": [200, { "content-type": "image/png; x" }, "data"], "https://a.example/page": [200, { "content-type": "text/html" }, "<p>"], "https://a.example/svg": [200, { "content-type": "image/svg+xml" }, "<svg/>"],
+    "https://a.example/big": [200, { "content-type": "image/png" }, Buffer.alloc(3 * 1024 * 1024 + 1)], "https://a.example/move": [302, { location: "/ok" }, ""],
+    "https://a.example/inside": [302, { location: "http://169.254.169.254/" }, ""], "https://a.example/loop": [302, { location: "/loop" }, ""],
+  });
+  assert.equal((await fetchImage("https://a.example/ok", { request })).data.toString(), "data");
+  assert.equal((await fetchImage("https://a.example/move", { request })).type, "image/png");
+  for (const [name, message] of [["page", /web page/], ["svg", /web page/], ["big", /larger than 3 MB/], ["none", /could not be downloaded/], ["inside", /https:/], ["loop", /could not be downloaded/]])
+    await assert.rejects(fetchImage(`https://a.example/${name}`, { request }), (error) => message.test(error.problem), name);
+});
+
+test("purchases and resales are listed with their transactions", async () => {
+  const org = await organizerClient("history");
+  const { ahmed, sami } = wallets;
+  const { id } = await liveEvent(org, { openCheckIn: false });
+  const bought = await wait(tickets.connect(ahmed).purchaseTickets(id, 0, 2));
+  const ticketId = id * 1e6 + 2;
+  const listing = { ticketId, price: "12000000", nonce: "0", expiry: (await now()) + DAY };
+  const types = { Listing: ["ticketId", "price", "nonce", "expiry"].map((name) => ({ name, type: "uint256" })) };
+  const resold = await wait(tickets.connect(sami).buyListedTicket(listing, await ahmed._signTypedData({ name: "ChainPass", version: "2", chainId: 31337, verifyingContract: tickets.address }, types, listing)));
+  await new Promise((r) => setTimeout(r, 2100));
+  const { body: history } = await client(apps[1]).get(`/tickets/${ticketId}/history`);
+  assert.equal(history.serial, serialOf(ticketId));
+  assert.deepEqual(history.trades.map((t) => [t.seller, t.buyer, t.price, t.txHash]), [[null, ahmed.address, "10000000", bought.transactionHash], [ahmed.address, sami.address, "12000000", resold.transactionHash]]);
+  assert.equal(history.trades[0].at, (await provider.getBlock(bought.blockNumber)).timestamp);
+  const { body: activity } = await client().get("/activity");
+  assert.equal(activity.trades[0].txHash, resold.transactionHash);
+  const { body: report } = await org.get(`/organizer/events/${id}/report`);
+  assert.deepEqual([report.purchases.length, report.resales.sales.length], [2, 1]);
+});
+
+test("sales history survives an endpoint that forgets old logs", async () => {
+  logsWork = false;
+  try {
+    const alone = await createChain(config).tradesFrom(0).catch((error) => error);
+    assert.ok(alone instanceof ChainUnavailable);
+    const chain = createChain({ ...config, historyUrl: NODE_URL });
+    const { trades, caughtUp } = await chain.tradesFrom(0);
+    assert.ok(trades.length > 5 && caughtUp && trades.every((t) => t.at > 0));
+    // A long pause is caught up in steps, without skipping a block
+    await provider.send("hardhat_mine", [ethers.utils.hexValue(45000)]);
+    const first = await chain.tradesFrom(0), second = await chain.tradesFrom(first.next);
+    assert.deepEqual([first.caughtUp, first.next, second.caughtUp], [false, 40000, true]);
+    assert.equal(first.trades.length + second.trades.length, trades.length);
+  } finally {
+    logsWork = true;
+  }
+});
+
+test("a database that belongs to another contract is refused", async () => {
+  const app = createApp({ ...config, contract: wallets.stranger.address });
+  await new Promise((resolve) => app.listen(0, "127.0.0.1", resolve));
+  const { status, body } = await client(app).get("/status");
+  app.closeAllConnections(); app.close();
+  assert.deepEqual([status, /another ChainPass contract/.test(body.error)], [503, true]);
 });
 
 test("organizers preview all three ticket types before sending", async () => {

@@ -26,7 +26,7 @@ function createRate(db, { fixedRate = null, fetchJson = defaultFetch, now = () =
         const { rate, updatedAt } = source.read(await fetchJson(source.url));
         // Refuse nonsense rather than show it
         if (!(rate > 1 && rate < 100000) || !(updatedAt > 0)) throw new Error("Unexpected rate");
-        db.setMeta("pkr", JSON.stringify({ rate, updatedAt, source: source.name, maxAge: source.maxAge }));
+        await db.setMeta("pkr", JSON.stringify({ rate, updatedAt, source: source.name, maxAge: source.maxAge }));
         return;
       } catch (_) {
         // Try the next source; the last good rate stays in place and is marked stale when old
@@ -41,7 +41,7 @@ function createRate(db, { fixedRate = null, fetchJson = defaultFetch, now = () =
       pending = refresh();
     }
     await pending;
-    const saved = db.meta("pkr");
+    const saved = await db.meta("pkr");
     if (!saved) return null;
     const { maxAge, ...rate } = JSON.parse(saved);
     return { ...rate, stale: now() / 1000 - rate.updatedAt > maxAge };

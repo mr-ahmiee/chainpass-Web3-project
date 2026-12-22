@@ -11,3 +11,6 @@ staff roles; signed QR check-in; platform fee; new ChainPass website.
 Ticket pictures use these fonts under the SIL Open Font License 1.1: Manrope,
 Bebas Neue, Playfair Display and Noto Naskh Arabic. They are drawn with
 @resvg/resvg-js (MPL-2.0).
+
+The artist cut-out uses MediaPipe Selfie Segmentation by Google (Apache License
+2.0). It is copied from its npm package when the website is built.

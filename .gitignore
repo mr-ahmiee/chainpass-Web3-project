@@ -16,3 +16,6 @@ coverage.json
 e2e/output
 
 server/data
+
+# Copied from a package by frontend/scripts/copy-segmentation.js
+frontend/public/segmentation

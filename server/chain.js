@@ -4,6 +4,10 @@ const STATE = { DRAFT: 0, ACTIVE: 1, COMPLETED: 2, CANCELLED: 3, DISPUTED: 4, SE
 const TICKETS_PER_EVENT = 1000000;
 const PAGE = 50;
 const LOG_CHUNK = 5000;
+// Public endpoints share work between nodes, and one may miss the newest logs. The last blocks are read again.
+const LOG_OVERLAP = 12;
+// After a long pause, history is caught up over several visits instead of one slow request
+const LOG_CHUNKS = 8;
 // A node this far behind may show an old owner or event state
 const MAX_BLOCK_AGE = 600;
 
@@ -16,6 +20,7 @@ const ENTRY_TYPES = { TicketEntry: ["eventId", "ticketId", "nonce", "expiry"].ma
 function createChain(config) {
   const provider = new ethers.providers.StaticJsonRpcProvider({ url: config.rpcUrl, timeout: 8000 }, config.chainId);
   const contract = new ethers.Contract(config.contract, config.abi, provider);
+  const history = config.historyUrl && new ethers.providers.StaticJsonRpcProvider({ url: config.historyUrl, timeout: 8000 }, config.chainId);
   const domain = { name: "ChainPass", version: "2", chainId: config.chainId, verifyingContract: config.contract };
 
   // Only a decoded reason from the contract is a real refusal. ethers also reports lost connections as reverts.
@@ -23,12 +28,15 @@ function createChain(config) {
     try {
       return await action();
     } catch (error) {
+      if (error.code === "INSUFFICIENT_FUNDS") throw Object.assign(new Error("The platform wallet has no test ETH left for the network fee."), { refusal: true });
       if (error.errorName === "Error" && error.errorArgs) throw Object.assign(new Error(error.errorArgs[0]), { refusal: true });
       throw new ChainUnavailable(error.message);
     }
   };
 
+  const operator = config.operatorKey ? new ethers.Wallet(config.operatorKey, provider) : null;
   const tiers = new Map();
+  let wallet = { at: 0, promise: null };
   let cache = { at: 0, promise: null };
 
   const chain = {
@@ -106,14 +114,45 @@ function createChain(config) {
         return { isManager, isSettler, isAdmin };
       }),
 
-    /** Completed resales since the last call, for the history shown to organizers */
-    async resalesFrom(block) {
+    /** Purchases and resales from a block on, with the time each happened. caughtUp is false when there is more to read. */
+    async tradesFrom(block) {
       const latest = await read(() => provider.getBlockNumber());
+      const topics = [["TicketPurchased", "TicketResold"].map((name) => contract.interface.getEventTopic(name))];
       const logs = [];
-      for (let from = block; from <= latest; from += LOG_CHUNK) {
-        logs.push(...(await read(() => contract.queryFilter(contract.filters.TicketResold(), from, Math.min(from + LOG_CHUNK - 1, latest)))));
+      let from = block;
+      for (let i = 0; i < LOG_CHUNKS && from <= latest; i++) {
+        const filter = { address: config.contract, topics, fromBlock: from, toBlock: Math.min(from + LOG_CHUNK - 1, latest) };
+        logs.push(...(await read(() => provider.getLogs(filter).catch((error) => {
+          if (!history) throw error;
+          return history.getLogs(filter);
+        }))));
+        from = filter.toBlock + 1;
       }
-      return { logs, next: latest + 1 };
+      const times = new Map();
+      await Promise.all([...new Set(logs.map((l) => l.blockNumber))].map(async (n) => times.set(n, (await read(() => provider.getBlock(n))).timestamp)));
+      return { trades: logs.map((l) => ({ ...contract.interface.parseLog(l), txHash: l.transactionHash, logIndex: l.logIndex, block: l.blockNumber, at: times.get(l.blockNumber) })), next: Math.max(block, Math.min(from, latest + 1 - LOG_OVERLAP)), caughtUp: from > latest };
+    },
+
+    // --- The platform's own wallet, used for the admin's actions
+
+    /** Its address, balance and rights, read again after 15 seconds */
+    async operator() {
+      if (!operator) return null;
+      if (!wallet.promise || Date.now() - wallet.at > 15000) {
+        const promise = Promise.all([read(() => operator.getBalance()), chain.roles(operator.address)])
+          .then(([balance, roles]) => ({ address: operator.address, balance: ethers.utils.formatEther(balance), ...roles }));
+        wallet = { at: Date.now(), promise };
+        promise.catch(() => { wallet = { at: 0, promise: null }; });
+      }
+      return wallet.promise;
+    },
+    /** Sends a transaction and returns its hash without waiting for it to be mined */
+    async act(name, args) {
+      if (!operator) throw Object.assign(new Error("The platform wallet is not set up on this server."), { refusal: true });
+      const signed = contract.connect(operator);
+      // Asks the contract first, so a refusal costs nothing and comes with its reason
+      await read(() => signed.callStatic[name](...args)).catch((error) => { throw Object.assign(error, { unsent: true }); });
+      return (await read(() => signed[name](...args))).hash;
     },
 
     listingSigner: (listing, signature) => recover(() => ethers.utils.verifyTypedData(domain, LISTING_TYPES, listing, signature)),

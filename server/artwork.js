@@ -1,11 +1,14 @@
 const crypto = require("crypto");
 const path = require("path");
 const { Resvg, renderAsync } = require("@resvg/resvg-js");
-const { THEMES, createRandom, linear } = require("./themes");
+const { serialOf } = require("./serial");
+const { THEMES, createRandom, linear, radial } = require("./themes");
 
 // Raise this when the design changes, so saved images are drawn again
-const VERSION = 1;
+const VERSION = 2;
 const TIERS = ["General", "VIP", "Platinum"];
+// How the organizer's image is drawn
+const LOOKS = ["photo", "duotone", "pop"];
 
 const font = (name) => require.resolve(`@expo-google-fonts/${name}`);
 const FONTS = {
@@ -87,23 +90,85 @@ function eventDate(details) {
 
 // --- Pictures ---------------------------------------------------------------
 
-/** poster: { type, data }, or null to draw the theme */
-function background(details, seed, poster, w, h) {
-  if (poster) return `<image width="${w}" height="${h}" preserveAspectRatio="xMidYMid slice" href="data:${poster.type};base64,${poster.data.toString("base64")}"/>`;
-  return THEMES[details.theme].art(createRandom(seed), w, h);
+const channels = (color) => [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16) / 255);
+const transfer = (type, tables) => `<feComponentTransfer>${["R", "G", "B"].map((c, i) => `<feFunc${c} type="${type}" tableValues="${tables[i].map((v) => v.toFixed(3)).join(" ")}"/>`).join("")}</feComponentTransfer>`;
+const GREY = ["0.299 0.587 0.114 0 0", "0.299 0.587 0.114 0 0", "0.299 0.587 0.114 0 0", "0 0 0 1 0"].join(" ");
+
+/** Filter steps that restyle the organizer's image. No outside service is involved. */
+function lookSteps(look, theme) {
+  if (look === "duotone") {
+    const [dark, mid, light] = [theme.panel, theme.accent, "#fffaf0"].map(channels);
+    return `<feColorMatrix type="matrix" values="${GREY}"/>${transfer("table", [0, 1, 2].map((i) => [dark[i], dark[i] * 0.55 + mid[i] * 0.45, mid[i], light[i]]))}`;
+  }
+  if (look === "pop") {
+    const steps = [0.04, 0.3, 0.56, 0.8, 1];
+    return `<feGaussianBlur stdDeviation="1.6"/><feColorMatrix type="saturate" values="2.1"/>${transfer("discrete", [steps, steps, steps])}`;
+  }
+  return "";
+}
+
+/**
+ * The event's picture. poster: { type, data }, or null to draw only the theme.
+ * With a cut-out, the artist stands in front of the theme with a glowing outline.
+ * effects are drawn behind the artist, so they never cover a face.
+ */
+function background(details, seed, poster, w, h, effects = "") {
+  const theme = THEMES[details.theme];
+  const art = () => theme.art(createRandom(seed), w, h);
+  if (!poster) return art() + effects;
+  const steps = lookSteps(details.look, theme);
+  const file = `href="data:${poster.type};base64,${poster.data.toString("base64")}"`;
+  const look = steps && `<filter id="look" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB">${steps}</filter>`;
+  if (!details.cutout) return `<defs>${look}</defs><image width="${w}" height="${h}" preserveAspectRatio="xMidYMid slice" ${look && 'filter="url(#look)"'} ${file}/>${effects}`;
+  const outline = `<filter id="outline" x="-0.1" y="-0.1" width="1.2" height="1.2" color-interpolation-filters="sRGB">
+    <feMorphology in="SourceAlpha" operator="dilate" radius="${(h / 130).toFixed(1)}" result="wide"/><feGaussianBlur in="wide" stdDeviation="${(h / 32).toFixed(1)}" result="soft"/>
+    <feFlood flood-color="${theme.accent}"/><feComposite in2="soft" operator="in" result="glow"/><feFlood flood-color="#ffffff"/><feComposite in2="wide" operator="in" result="edge"/>
+    <feMerge><feMergeNode in="glow"/><feMergeNode in="glow"/><feMergeNode in="edge"/><feMergeNode in="SourceGraphic"/></feMerge></filter>`;
+  return `${art()}${effects}<defs>${look}${outline}</defs><g filter="url(#outline)"><g ${look && 'filter="url(#look)"'}><image x="${(w * 0.2).toFixed(0)}" y="${(h * 0.05).toFixed(0)}" width="${(w * 0.74).toFixed(0)}" height="${(h * 0.95).toFixed(0)}" preserveAspectRatio="xMidYMax meet" ${file}/></g></g>`;
 }
 
 function bannerSvg(details, poster) {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900">${background(details, sha256(details.ref), poster, 1600, 900)}</svg>`;
 }
 
+/** Coloured light from the sides, and sparkles. They differ on every ticket, also when all tickets share one poster. */
+function lights(r, w, h) {
+  const hue = r.between(0, 360);
+  const glows = [0, 1, 2].map((i) => {
+    const color = `hsl(${Math.round((hue + i * r.between(70, 140)) % 360)}, 95%, 60%)`;
+    return `${radial(`leak${i}`, [[0, color, 0.55], [1, color, 0]])}<ellipse cx="${((r.next() < 0.5 ? r.between(-0.05, 0.22) : r.between(0.78, 1.05)) * w).toFixed(0)}" cy="${(r.between(-0.05, 0.6) * h).toFixed(0)}" rx="${(r.between(0.22, 0.42) * w).toFixed(0)}" ry="${(r.between(0.2, 0.45) * h).toFixed(0)}" fill="url(#leak${i})"/>`;
+  }).join("");
+  const sparks = Array.from({ length: 16 }, () => {
+    const x = r.between(0.03, 0.97) * w, y = r.between(0.04, 0.62) * h, s = r.between(4, 15);
+    const color = `hsl(${Math.round((hue + r.between(0, 200)) % 360)}, 100%, 82%)`;
+    return `<path d="M${x.toFixed(1)} ${(y - s).toFixed(1)}Q${x.toFixed(1)} ${y.toFixed(1)} ${(x + s).toFixed(1)} ${y.toFixed(1)}Q${x.toFixed(1)} ${y.toFixed(1)} ${x.toFixed(1)} ${(y + s).toFixed(1)}Q${x.toFixed(1)} ${y.toFixed(1)} ${(x - s).toFixed(1)} ${y.toFixed(1)}Q${x.toFixed(1)} ${y.toFixed(1)} ${x.toFixed(1)} ${(y - s).toFixed(1)}Z" fill="${color}" opacity="${r.between(0.55, 1).toFixed(2)}"/>`;
+  }).join("");
+  return glows + sparks;
+}
+
+/** A small emblem whose shape comes from the ticket's own number */
+function seal(r, x, y, size) {
+  const petals = 5 + Math.floor(r.next() * 8), depth = r.between(0.25, 0.6), twist = r.between(0.2, 1.6), turn = r.between(0, 6.28);
+  const ring = (scale) => `${Array.from({ length: 121 }, (_, i) => {
+    const a = (Math.PI * 2 * i) / 120, d = size * scale * (1 - depth * (0.5 + 0.5 * Math.cos(a * petals + scale * twist * 6)));
+    return `${i ? "L" : "M"}${(x + Math.cos(a + turn) * d).toFixed(1)} ${(y + Math.sin(a + turn) * d).toFixed(1)}`;
+  }).join("")}Z`;
+  const hue = Math.round(r.between(0, 360));
+  return `${linear("seal", [[0, `hsl(${hue}, 95%, 72%)`], [0.5, `hsl(${(hue + 90) % 360}, 95%, 80%)`], [1, `hsl(${(hue + 200) % 360}, 95%, 70%)`]], "x1='0' y1='0' x2='1' y2='1'")}
+    <circle cx="${x}" cy="${y}" r="${size * 1.12}" fill="#000" opacity="0.28"/><circle cx="${x}" cy="${y}" r="${size * 1.12}" fill="none" stroke="url(#seal)" stroke-width="2.5"/>
+    ${[1, 0.8, 0.6, 0.4].map((k) => `<path d="${ring(k)}" fill="none" stroke="url(#seal)" stroke-width="2.4"/>`).join("")}`;
+}
+
 /** ticketId is null for a preview */
 function ticketSvg({ details, tier, ticketId, poster }) {
   const theme = THEMES[details.theme];
   const type = TIERS[tier];
-  const serial = ticketId ? String(ticketId % 1000000).padStart(5, "0") : "00000";
-  // The ticket number is part of the seed, so every ticket has its own version of the event's artwork
-  const art = background(details, sha256(`${details.ref}:${ticketId}`), poster, 944, 640);
+  const number = ticketId ? String(ticketId % 1000000).padStart(5, "0") : "00000";
+  const serial = ticketId ? serialOf(ticketId) : "CP-0000-0000";
+  // The ticket's own serial is part of the seed, so every ticket has its own version of the event's artwork
+  const seed = sha256(`${details.ref}:${serial}`);
+  const random = createRandom(seed.slice(8));
+  const art = background(details, seed, poster, 944, 640, lights(random, 944, 640));
   const { day, time } = eventDate(details);
   const M = 28, L = 76, R = 924, CUT = 688;
 
@@ -120,7 +185,7 @@ function ticketSvg({ details, tier, ticketId, poster }) {
   const lines = title.lines.map((line, i) => write(line, L, bottom - (title.lines.length - 1 - i) * title.size * 0.98, title.size, { family: theme.font })).join("");
   const artist = details.artist && fit(details.artist, { family: "Manrope", width: R - L, height: 44, max: 34, min: 20 });
   const artistY = bottom - title.lines.length * title.size * 0.98 - 14;
-  const place = fit([details.venue, details.city].filter(Boolean).join(", "), { family: "Manrope", width: 440, height: 74, maxLines: 2, max: 30, min: 19, lineHeight: 1.2 });
+  const place = fit([details.venue, details.city].filter(Boolean).join(", "), { family: "Manrope", width: 320, height: 74, maxLines: 2, max: 30, min: 19, lineHeight: 1.2 });
   const label = (text, x, y) => write(text, x, y, 19, { weight: 600, fill: theme.accent });
 
   const badgeWidth = widthOf(type, "Manrope", 800) * 0.27 + 56;
@@ -155,9 +220,11 @@ function ticketSvg({ details, tier, ticketId, poster }) {
   ${label("Date", L, 762)}${write(day, L, 800, 31)}${write(time, L, 838, 26, { weight: 600, fill: "#dfe7f3" })}
   ${label("Venue", 484, 762)}${place.lines.map((line, i) => write(line, 484, 798 + i * place.size * 1.22, place.size)).join("")}
   <path d="M${L} 866H${R}" stroke="#fff" opacity="0.16" stroke-width="2"/>
-  ${label("Ticket number", L, 898)}${write(serial, L, 936, 38, { family: "Manrope", fill: "url(#foil)" })}
-  ${label("Token ID", 484, 898)}${write(ticketId ? String(ticketId) : "Preview", 484, 932, 28)}
-  ${write("Not for entry. Use your live QR.", R, 931, 17, { weight: 600, fill: "#dfe7f3", anchor: "end" })}
+  ${seal(random, 868, 802, 42)}
+  ${label("Ticket number", L, 898)}${write(number, L, 936, 38, { fill: "url(#foil)" })}
+  ${label("Serial", 280, 898)}${write(serial, 280, 933, 29)}
+  ${label("Token ID", 580, 898)}${write(ticketId ? String(ticketId) : "Preview", 580, 933, 29)}
+  ${write("Not for entry.", R, 912, 17, { weight: 600, fill: "#dfe7f3", anchor: "end" })}${write("Use your live QR.", R, 933, 17, { weight: 600, fill: "#dfe7f3", anchor: "end" })}
 </svg>`;
 }
 
@@ -191,4 +258,4 @@ function readImage(data) {
   return null;
 }
 
-module.exports = { TIERS, THEMES, VERSION, bannerSvg, eventDate, readImage, render, sha256, ticketSvg };
+module.exports = { LOOKS, TIERS, THEMES, VERSION, bannerSvg, eventDate, readImage, render, sha256, ticketSvg };

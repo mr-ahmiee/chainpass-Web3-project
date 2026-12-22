@@ -1,62 +1,111 @@
 const fs = require("fs");
 const path = require("path");
-const { DatabaseSync } = require("node:sqlite");
 
+// One schema and one set of queries for both databases: SQLite in a file on your computer, PostgreSQL when hosted.
+// ID, INT and BYTES are replaced with each database's own types. Queries use ? for values.
 const SCHEMA = `
-CREATE TABLE IF NOT EXISTS users (
-  id INTEGER PRIMARY KEY, username TEXT NOT NULL UNIQUE COLLATE NOCASE, password TEXT NOT NULL, created_at INTEGER NOT NULL);
-CREATE TABLE IF NOT EXISTS sessions (
-  token_hash TEXT PRIMARY KEY, kind TEXT NOT NULL, subject TEXT NOT NULL, expires_at INTEGER NOT NULL);
-CREATE TABLE IF NOT EXISTS challenges (nonce TEXT PRIMARY KEY, message TEXT NOT NULL, address TEXT NOT NULL, expires_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS users (id ID, username TEXT NOT NULL, password TEXT NOT NULL, created_at INT NOT NULL);
+CREATE UNIQUE INDEX IF NOT EXISTS users_name ON users (lower(username));
+CREATE TABLE IF NOT EXISTS sessions (token_hash TEXT PRIMARY KEY, kind TEXT NOT NULL, subject TEXT NOT NULL, expires_at INT NOT NULL);
+CREATE TABLE IF NOT EXISTS attempts (key TEXT PRIMARY KEY, count INT NOT NULL, ends_at INT NOT NULL);
 CREATE TABLE IF NOT EXISTS requests (
-  id INTEGER PRIMARY KEY, organizer_id INTEGER NOT NULL REFERENCES users(id), ref TEXT NOT NULL UNIQUE,
+  id ID, organizer_id INT NOT NULL REFERENCES users(id), ref TEXT NOT NULL UNIQUE,
   details TEXT NOT NULL, details_hash TEXT NOT NULL UNIQUE, terms TEXT NOT NULL, payout TEXT NOT NULL,
-  payout_proof TEXT, status TEXT NOT NULL DEFAULT 'pending', reason TEXT, event_id INTEGER UNIQUE, created_at INTEGER NOT NULL);
+  payout_proof TEXT, status TEXT NOT NULL DEFAULT 'pending', reason TEXT, event_id INT UNIQUE, created_at INT NOT NULL,
+  approving_at INT, tx_hash TEXT);
 CREATE TABLE IF NOT EXISTS staff (
-  id INTEGER PRIMARY KEY, event_id INTEGER NOT NULL, name TEXT NOT NULL, code_hash TEXT NOT NULL UNIQUE,
-  active INTEGER NOT NULL DEFAULT 1, created_at INTEGER NOT NULL);
+  id ID, event_id INT NOT NULL, name TEXT NOT NULL, code_hash TEXT NOT NULL UNIQUE, active INT NOT NULL DEFAULT 1, created_at INT NOT NULL);
 -- The primary key makes redemption one-time, even with several gates or server processes
 CREATE TABLE IF NOT EXISTS redemptions (
-  ticket_id INTEGER PRIMARY KEY, event_id INTEGER NOT NULL, staff_id INTEGER NOT NULL REFERENCES staff(id),
-  owner TEXT NOT NULL, scan_id TEXT NOT NULL, signature TEXT NOT NULL, at INTEGER NOT NULL);
+  ticket_id INT PRIMARY KEY, event_id INT NOT NULL, staff_id INT NOT NULL REFERENCES staff(id),
+  owner TEXT NOT NULL, scan_id TEXT NOT NULL, signature TEXT NOT NULL, at INT NOT NULL);
 CREATE INDEX IF NOT EXISTS redemptions_event ON redemptions(event_id);
-CREATE TABLE IF NOT EXISTS scans (
-  id INTEGER PRIMARY KEY, event_id INTEGER NOT NULL, staff_id INTEGER NOT NULL, ticket_id INTEGER, result TEXT NOT NULL,
-  reason TEXT, at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS scans (id ID, event_id INT NOT NULL, staff_id INT NOT NULL, ticket_id INT, result TEXT NOT NULL, reason TEXT, at INT NOT NULL);
 CREATE INDEX IF NOT EXISTS scans_event ON scans(event_id);
 CREATE TABLE IF NOT EXISTS listings (
-  ticket_id INTEGER PRIMARY KEY, event_id INTEGER NOT NULL, seller TEXT NOT NULL, price TEXT NOT NULL, nonce TEXT NOT NULL,
-  expiry INTEGER NOT NULL, signature TEXT NOT NULL, created_at INTEGER NOT NULL);
-CREATE TABLE IF NOT EXISTS resales (
-  tx_hash TEXT NOT NULL, log_index INTEGER NOT NULL, event_id INTEGER NOT NULL, ticket_id INTEGER NOT NULL, seller TEXT NOT NULL,
-  buyer TEXT NOT NULL, price TEXT NOT NULL, royalty TEXT NOT NULL, block INTEGER NOT NULL, PRIMARY KEY (tx_hash, log_index));
-CREATE TABLE IF NOT EXISTS reports (
-  id INTEGER PRIMARY KEY, event_id INTEGER NOT NULL, ticket_id INTEGER NOT NULL UNIQUE, owner TEXT NOT NULL, message TEXT NOT NULL,
-  at INTEGER NOT NULL);
+  ticket_id INT PRIMARY KEY, event_id INT NOT NULL, seller TEXT NOT NULL, price TEXT NOT NULL, nonce TEXT NOT NULL,
+  expiry INT NOT NULL, signature TEXT NOT NULL, created_at INT NOT NULL);
+-- Purchases (no seller) and resales, copied from the contract's log
+CREATE TABLE IF NOT EXISTS trades (
+  tx_hash TEXT NOT NULL, log_index INT NOT NULL, event_id INT NOT NULL, ticket_id INT NOT NULL, seller TEXT,
+  buyer TEXT NOT NULL, price TEXT NOT NULL, royalty TEXT NOT NULL, block INT NOT NULL, at INT NOT NULL, PRIMARY KEY (tx_hash, log_index));
+CREATE INDEX IF NOT EXISTS trades_event ON trades(event_id);
+CREATE TABLE IF NOT EXISTS reports (id ID, event_id INT NOT NULL, ticket_id INT NOT NULL UNIQUE, owner TEXT NOT NULL, message TEXT NOT NULL, at INT NOT NULL);
+-- Posters exist nowhere else, so they are kept here. Drawn pictures can be drawn again and are only files.
+CREATE TABLE IF NOT EXISTS posters (hash TEXT PRIMARY KEY, type TEXT NOT NULL, data BYTES NOT NULL, created_at INT NOT NULL);
 CREATE TABLE IF NOT EXISTS pictures (key TEXT PRIMARY KEY, file TEXT NOT NULL, type TEXT NOT NULL, cid TEXT);
-CREATE TABLE IF NOT EXISTS audit (id INTEGER PRIMARY KEY, actor TEXT NOT NULL, action TEXT NOT NULL, detail TEXT, at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS audit (id ID, actor TEXT NOT NULL, action TEXT NOT NULL, detail TEXT, tx_hash TEXT, event_id INT, at INT NOT NULL);
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 `;
+const schemaFor = (types) => SCHEMA.replace(/--.*$/gm, "").replace(/\b(ID|INT|BYTES)\b/g, (name) => types[name]);
 
-function openDatabase(file) {
+function openSqlite(file) {
+  const { DatabaseSync } = require("node:sqlite");
   if (file !== ":memory:") fs.mkdirSync(path.dirname(file), { recursive: true });
   const db = new DatabaseSync(file);
   // FULL: a redemption is on disk before the gate is told VALID
   db.exec("PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;");
-  db.exec(SCHEMA);
+  db.exec(schemaFor({ ID: "INTEGER PRIMARY KEY", INT: "INTEGER", BYTES: "BLOB" }));
   const cache = new Map();
   const prepare = (sql) => {
     if (!cache.has(sql)) cache.set(sql, db.prepare(sql));
     return cache.get(sql);
   };
   return {
-    get: (sql, ...args) => prepare(sql).get(...args),
-    all: (sql, ...args) => prepare(sql).all(...args),
-    run: (sql, ...args) => prepare(sql).run(...args),
-    meta: (key) => prepare("SELECT value FROM meta WHERE key = ?").get(key)?.value,
-    setMeta: (key, value) =>
-      prepare("INSERT INTO meta VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value").run(key, String(value)),
-    close: () => db.close(),
+    all: async (sql, args) => prepare(sql).all(...args),
+    run: async (sql, args) => Number(prepare(sql).run(...args).changes),
+    close: async () => db.close(),
+  };
+}
+
+function openPostgres(url) {
+  const { Pool, types } = require("pg");
+  // Every number stored here is below 2^53
+  const getTypeParser = (oid, format) => (oid === 20 ? Number : types.getTypeParser(oid, format));
+  const pool = new Pool({ connectionString: url, max: 5, idleTimeoutMillis: 5000, connectionTimeoutMillis: 10000, types: { getTypeParser } });
+  // An idle connection closed by the provider is replaced on the next query
+  pool.on("error", (error) => console.error(`Database connection closed: ${error.message}`));
+
+  let ready = null;
+  const prepare = async () => {
+    const client = await pool.connect();
+    try {
+      // Several server copies can start at once; the lock lets one of them create the tables
+      await client.query(`BEGIN; SELECT pg_advisory_xact_lock(7236401);
+        ${schemaFor({ ID: "BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY", INT: "BIGINT", BYTES: "BYTEA" })} COMMIT;`);
+    } catch (error) {
+      await client.query("ROLLBACK").catch(() => {});
+      throw error;
+    } finally {
+      client.release();
+    }
+  };
+  const query = async (sql, args) => {
+    ready ||= prepare().catch((error) => { ready = null; throw error; });
+    await ready;
+    let n = 0;
+    return pool.query(sql.replace(/\?/g, () => `$${++n}`), args);
+  };
+  return {
+    all: async (sql, args) => (await query(sql, args)).rows,
+    run: async (sql, args) => (await query(sql, args)).rowCount,
+    close: () => pool.end(),
+    pool,
+  };
+}
+
+/** @param {string} address A file path for SQLite, or a postgres:// address */
+function openDatabase(address) {
+  const db = /^postgres(ql)?:\/\//.test(address) ? openPostgres(address) : openSqlite(address);
+  return {
+    all: (sql, ...args) => db.all(sql, args),
+    get: async (sql, ...args) => (await db.all(sql, args))[0],
+    /** Number of rows changed */
+    run: (sql, ...args) => db.run(sql, args),
+    meta: async (key) => (await db.all("SELECT value FROM meta WHERE key = ?", [key]))[0]?.value,
+    setMeta: (key, value) => db.run("INSERT INTO meta VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value", [key, String(value)]),
+    close: db.close,
+    pool: db.pool,
   };
 }
 

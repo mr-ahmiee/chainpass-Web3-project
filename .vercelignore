@@ -1,0 +1,17 @@
+# Private, or not needed online. The leading slash means: only in this folder.
+.env
+.env.*
+/.git
+node_modules
+/frontend/build
+/frontend/public/segmentation
+/artifacts
+/cache
+/contracts
+/docs
+/e2e
+/scripts
+/server/data
+/server/server.test.js
+/tasks
+/test

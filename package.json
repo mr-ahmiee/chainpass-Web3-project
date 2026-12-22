@@ -1,17 +1,25 @@
 {
   "name": "chainpass",
   "version": "1.0.0",
-  "description": "A boilerplate repository to get you started with Hardhat and Ethereum development",
+  "description": "ChainPass: NFT event tickets with escrow, resale and QR check-in",
   "scripts": {
     "test": "hardhat test",
     "test:browser": "node e2e/run.js",
+    "test:browser:hosted": "node e2e/run-hosted.js",
     "deploy:local": "hardhat run scripts/deploy.js --network localhost",
     "deploy:sepolia": "hardhat run scripts/deploy.js --network sepolia",
     "verify:sepolia": "hardhat run scripts/verify.js --network sepolia",
     "test:server": "node --test server/server.test.js",
+    "test:server:postgres": "node scripts/test-postgres.js",
     "server": "node server/index.js",
     "gas": "hardhat run scripts/gas-report.js",
-    "seed:demo": "hardhat run scripts/seed-demo.js --network localhost"
+    "seed:demo": "hardhat run scripts/seed-demo.js --network localhost",
+    "seed:online": "node scripts/seed-online.js",
+    "admin:password": "node scripts/admin-password.js",
+    "wallets:create": "node scripts/create-wallets.js",
+    "hosting:settings": "node scripts/hosting-settings.js",
+    "check:online": "node scripts/check-online.js",
+    "fund": "node scripts/fund.js"
   },
   "repository": {
     "type": "git",
@@ -33,8 +41,7 @@
     "@nomiclabs/hardhat-etherscan": "^3.1.4",
     "@openzeppelin/contracts": "^4.9.3",
     "chai": "^4.3.7",
-    "dotenv": "16.4.5",
-    "ethers": "^5.7.2",
+    "embedded-postgres": "17.12.0-beta.19",
     "hardhat": "^2.12.5",
     "hardhat-gas-reporter": "^1.0.9",
     "playwright-core": "1.66.1",
@@ -42,11 +49,17 @@
     "solidity-coverage": "^0.8.2"
   },
   "dependencies": {
-    "@chakra-ui/react": "^2.8.1",
     "@expo-google-fonts/bebas-neue": "0.4.1",
     "@expo-google-fonts/manrope": "0.4.3",
     "@expo-google-fonts/noto-naskh-arabic": "0.4.5",
     "@expo-google-fonts/playfair-display": "0.4.2",
-    "@resvg/resvg-js": "2.6.2"
+    "@resvg/resvg-js": "2.6.2",
+    "@vercel/functions": "4.0.7",
+    "dotenv": "16.4.5",
+    "ethers": "5.8.0",
+    "pg": "8.23.1"
+  },
+  "engines": {
+    "node": ">=22"
   }
 }

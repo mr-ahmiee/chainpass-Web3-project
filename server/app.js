@@ -4,12 +4,14 @@ const http = require("http");
 const path = require("path");
 const { ethers } = require("ethers");
 const { ChainUnavailable, STATE, TICKETS_PER_EVENT, createChain } = require("./chain");
-const { checkPassword, createLimiter, createSessions, createStaffCode, hashPassword, hashStaffCode, seconds } = require("./auth");
+const { checkPassword, createLimiter, createSessions, createStaffCode, hashPassword, hashStaffCode, sameText, seconds } = require("./auth");
+const { fetchImage } = require("./fetch-image");
 const { createGate } = require("./gate");
-const { TIERS, THEMES, eventDate } = require("./artwork");
+const { LOOKS, TIERS, THEMES, eventDate } = require("./artwork");
 const { createGallery, ticketMetadata } = require("./gallery");
 const { createPinata, createStorage } = require("./storage");
 const { createRate } = require("./rate");
+const { serialOf } = require("./serial");
 const { openDatabase } = require("./db");
 
 class HttpError extends Error {
@@ -50,6 +52,8 @@ const address = (value, name) => {
 function readDescription(body) {
   check(typeof body.theme === "string" && Object.hasOwn(THEMES, body.theme), "Choose an artwork theme.");
   const poster = body.poster || null;
+  const look = poster ? body.look ?? "photo" : null;
+  check(look === null || LOOKS.includes(look), "Choose an image style.");
   check(poster === null || /^[0-9a-f]{64}$/.test(poster), "Upload the poster again.");
   // The organizer's time zone, so the date printed on the ticket is the date at the venue
   const timeZone = body.timeZone || "Asia/Karachi";
@@ -64,7 +68,7 @@ function readDescription(body) {
     description: text(body.description ?? "", "Description", 2000, 0),
     venue: text(body.venue, "Venue", 200),
     city: text(body.city ?? "", "City", 80, 0),
-    theme: body.theme, poster, timeZone,
+    theme: body.theme, poster, look, cutout: Boolean(poster) && body.cutout === true, timeZone,
   };
 }
 
@@ -101,67 +105,84 @@ const payoutMessage = (request, config) =>
 
 // --- App --------------------------------------------------------------------
 
-function createApp(config, overrides = {}) {
+// What the admin can do with an event, and the contract function behind each
+const REFUND_BATCH = 40;
+const EVENT_ACTIONS = {
+  activate: { call: "activateEvent", args: (id) => [id], label: "open sales" },
+  complete: { call: "completeEvent", args: (id) => [id], label: "mark completed" },
+  dispute: { call: "disputeEvent", args: (id) => [id], label: "pause payout" },
+  release: { call: "resolveDispute", args: (id) => [id, false], label: "dismiss problem" },
+  refund: { call: "resolveDispute", args: (id) => [id, true], label: "refund ticket holders" },
+  settle: { call: "settleEvent", args: (id) => [id], label: "settle and pay out" },
+  cancel: { call: "cancelEvent", args: (id) => [id], label: "cancel event" },
+};
+// After this time an approval that never reached the blockchain can be tried again
+const APPROVAL_TIME = 300;
+
+function createHandler(config, overrides = {}) {
   const db = overrides.db || openDatabase(config.database);
   const chain = overrides.chain || createChain(config);
   const sessions = createSessions(db, config.secureCookies);
   const gate = createGate({ db, chain, config });
   const getRate = overrides.getRate || createRate(db, { fixedRate: config.fixedPkrRate });
+  const downloadImage = overrides.fetchImage || fetchImage;
   const ipfs = overrides.ipfs || (config.pinataJwt && createPinata({ jwt: config.pinataJwt }));
   const gallery = createGallery({ storage: createStorage({ db, folder: config.artFolder, ipfs }) });
-  const drawLimit = createLimiter(200, 15 * 60 * 1000);
-  const loginLimit = createLimiter(10, 15 * 60 * 1000);
-  const addressLimit = createLimiter(60, 15 * 60 * 1000);
-  const roleCache = new Map();
+  const drawLimit = createLimiter(db, "draw", 200);
+  const loginLimit = createLimiter(db, "login", 10);
+  const addressLimit = createLimiter(db, "address", config.maxAttempts);
 
-  const audit = (actor, action, detail) =>
-    db.run("INSERT INTO audit (actor, action, detail, at) VALUES (?, ?, ?, ?)", actor, action, detail ?? null, seconds());
+  const audit = (actor, action, detail, { txHash = null, eventId = null } = {}) =>
+    db.run("INSERT INTO audit (actor, action, detail, tx_hash, event_id, at) VALUES (?, ?, ?, ?, ?, ?)", actor, action, detail ?? null, txHash, eventId, seconds());
+
+  // Events of another contract must never mix with this one's
+  let checked = null;
+  const checkDatabase = async () => {
+    const here = `${config.chainId}:${config.contract}`;
+    if (!(await db.meta("contract"))) await db.setMeta("contract", here);
+    check((await db.meta("contract")) === here, "This database belongs to another ChainPass contract. Use a new database.", 503);
+  };
 
   // --- Who is asking
 
-  const organizer = (req) => {
-    const id = sessions.subject(req, "organizer");
-    const user = id && db.get("SELECT id, username FROM users WHERE id = ?", Number(id));
+  const organizer = async (req) => {
+    const id = await sessions.subject(req, "organizer");
+    const user = id && (await db.get("SELECT id, username FROM users WHERE id = ?", Number(id)));
     return user || fail(401, "Sign in to continue.");
   };
-  const roles = async (wallet) => {
-    const saved = roleCache.get(wallet);
-    if (saved && Date.now() - saved.at < 60000) return saved.roles;
-    const current = await chain.roles(wallet);
-    roleCache.set(wallet, { at: Date.now(), roles: current });
-    return current;
-  };
-  const isPlatform = (r) => r.isManager || r.isSettler || r.isAdmin;
+  // Changes with the password, so a new password ends every older admin session
+  const adminSubject = () => config.admin && crypto.createHash("sha256").update(`${config.admin.email}|${config.admin.passwordHash}`).digest("hex");
+  /** Every admin route starts with this. There is no other way in. */
   const admin = async (req) => {
-    const wallet = sessions.subject(req, "admin") || fail(401, "Sign in with an admin wallet.");
-    // Checked again on use, so removing a role on-chain ends access within a minute
-    check(isPlatform(await roles(wallet)), "This wallet is not a ChainPass admin.", 403);
-    return wallet;
+    const subject = await sessions.subject(req, "admin");
+    check(subject && subject === adminSubject(), "Sign in as the administrator.", 401);
+    return config.admin.email;
   };
-  const staff = (req) => {
-    const id = sessions.subject(req, "staff");
-    return (id && db.get("SELECT * FROM staff WHERE id = ? AND active = 1", Number(id))) || fail(401, "Enter your staff code to continue.");
+  const staff = async (req) => {
+    const id = await sessions.subject(req, "staff");
+    return (id && (await db.get("SELECT * FROM staff WHERE id = ? AND active = 1", Number(id)))) || fail(401, "Enter your staff code to continue.");
   };
 
   // --- Shared reads
 
   /** Joins on-chain events to their descriptions. The hash in the contract proves which request each event came from. */
   async function linkedEvents(atLeast) {
-    const events = await chain.events(atLeast);
-    for (const event of events) {
-      db.run("UPDATE requests SET event_id = ?, status = 'live' WHERE details_hash = ? AND payout = ? AND event_id IS NULL",
-        event.id, event.detailsHash, event.payout);
+    const [events, open] = await Promise.all([chain.events(atLeast), db.all("SELECT id, details_hash, payout FROM requests WHERE event_id IS NULL")]);
+    for (const request of open) {
+      const event = events.find((e) => e.detailsHash === request.details_hash && e.payout === request.payout);
+      if (event) await db.run("UPDATE requests SET event_id = ?, status = 'live' WHERE id = ? AND event_id IS NULL", event.id, request.id);
     }
     return events;
   }
   const requestView = (row) => ({
     id: row.id, ref: row.ref, details: JSON.parse(row.details), detailsHash: row.details_hash, terms: JSON.parse(row.terms),
     payout: row.payout, payoutProof: row.payout_proof, status: row.status, reason: row.reason, eventId: row.event_id, createdAt: row.created_at,
+    approving: !row.event_id && (row.approving_at || 0) > seconds() - APPROVAL_TIME, txHash: row.tx_hash,
   });
-  const requestRow = (id, extra = "", ...args) =>
-    db.get(`SELECT * FROM requests WHERE id = ? ${extra}`, Number(id), ...args) || fail(404, "Event request not found.");
+  const requestRow = async (id, extra = "", ...args) =>
+    (await db.get(`SELECT * FROM requests WHERE id = ? ${extra}`, Number(id), ...args)) || fail(404, "Event request not found.");
 
-  const detailsByRef = (ref) => JSON.parse((db.get("SELECT details FROM requests WHERE ref = ?", ref) || fail(404, "Event not found.")).details);
+  const detailsByRef = async (ref) => JSON.parse(((await db.get("SELECT details FROM requests WHERE ref = ?", ref)) || fail(404, "Event not found.")).details);
 
   /** Everything needed to draw or describe a ticket that exists on the blockchain */
   async function mintedTicket(ticketId) {
@@ -169,45 +190,57 @@ function createApp(config, overrides = {}) {
     const [event, owner] = await Promise.all([chain.event(eventId), chain.ownerOf(ticketId)]);
     check(owner, "Ticket not found.", 404);
     const find = () => db.get("SELECT details, details_hash FROM requests WHERE event_id = ?", eventId);
-    if (!find()) await linkedEvents(eventId);
-    const row = find();
+    let row = await find();
+    if (!row) {
+      await linkedEvents(eventId);
+      row = await find();
+    }
     // Only the description that was approved on the blockchain may appear on a ticket
     check(row && row.details_hash === event.detailsHash, "Ticket not found.", 404);
     return { ticketId, details: JSON.parse(row.details), tier: await chain.tierOf(ticketId), state: event.state };
   }
   const image = (picture, cache) => ({ picture, cache });
-  // An approved ticket's picture never changes
-  const LONG = "public, max-age=604800";
+  // An approved ticket's picture never changes. s-maxage lets the host's network keep a copy, so it is drawn once.
+  const LONG = "public, max-age=604800, s-maxage=604800";
 
-  async function resaleHistory(eventId) {
-    let complete = true;
-    try {
-      const { logs, next } = await chain.resalesFrom(Number(db.meta("resaleBlock") || config.deployBlock || 0));
-      for (const { args, transactionHash, logIndex, blockNumber } of logs) {
-        db.run("INSERT INTO resales VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING", transactionHash, logIndex,
-          args.eventId.toNumber(), args.ticketId.toNumber(), args.seller, args.buyer, args.price.toString(), args.royalty.toString(), blockNumber);
-      }
-      db.setMeta("resaleBlock", next);
-    } catch (error) {
-      if (!(error instanceof ChainUnavailable)) throw error;
-      complete = false;
+  /** Copies new purchases and resales from the contract's log. False if some could not be read yet. */
+  let copying = { at: 0, promise: null };
+  function copyTrades() {
+    if (!copying.promise || Date.now() - copying.at > 2000) {
+      copying = { at: Date.now(), promise: (async () => {
+        try {
+          const { trades, next, caughtUp } = await chain.tradesFrom(Number((await db.meta("tradeBlock")) || config.deployBlock || 0));
+          for (const { name, args, txHash, logIndex, block, at } of trades) {
+            await db.run("INSERT INTO trades VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING", txHash, logIndex, args.eventId.toNumber(),
+              args.ticketId.toNumber(), name === "TicketResold" ? args.seller : null, args.buyer, args.price.toString(), (args.royalty || 0).toString(), block, at);
+          }
+          await db.setMeta("tradeBlock", next);
+          return caughtUp;
+        } catch (error) {
+          if (!(error instanceof ChainUnavailable)) throw error;
+          return false;
+        }
+      })() };
     }
-    const rows = db.all("SELECT * FROM resales WHERE event_id = ? ORDER BY block DESC, log_index DESC LIMIT 200", eventId);
-    return { complete, sales: rows.map((r) => ({ ticketId: r.ticket_id, seller: r.seller, buyer: r.buyer, price: r.price, royalty: r.royalty, txHash: r.tx_hash })) };
+    return copying.promise;
   }
-
-  const entryCount = (eventId) => db.get("SELECT COUNT(*) AS n FROM redemptions WHERE event_id = ?", eventId).n;
+  const tradeView = (r) => ({ eventId: r.event_id, ticketId: r.ticket_id, seller: r.seller, buyer: r.buyer, price: r.price, royalty: r.royalty, txHash: r.tx_hash, at: r.at });
+  const entryCounts = async () => new Map((await db.all("SELECT event_id, COUNT(*) AS n FROM redemptions GROUP BY event_id")).map((r) => [r.event_id, r.n]));
+  const entryCount = async (eventId) => (await db.get("SELECT COUNT(*) AS n FROM redemptions WHERE event_id = ?", eventId)).n;
 
   async function report(eventId) {
-    const [tickets, resales] = await Promise.all([chain.tickets(eventId), resaleHistory(eventId)]);
-    const entries = new Map(db.all("SELECT ticket_id, at FROM redemptions WHERE event_id = ?", eventId).map((r) => [r.ticket_id, r.at]));
+    const [tickets, complete, redemptions] = await Promise.all([
+      chain.tickets(eventId), copyTrades(), db.all("SELECT ticket_id, at FROM redemptions WHERE event_id = ?", eventId)]);
+    const trades = (await db.all("SELECT * FROM trades WHERE event_id = ? ORDER BY block DESC, log_index DESC LIMIT 1000", eventId)).map(tradeView);
+    const entries = new Map(redemptions.map((r) => [r.ticket_id, r.at]));
     return {
       checkedIn: entries.size,
       tickets: tickets.map((t) => {
         const id = t.ticketId.toNumber();
         return { id, tier: t.tier, owner: ethers.constants.AddressZero === t.owner ? null : t.owner, checkedInAt: entries.get(id) || null };
       }),
-      resales,
+      purchases: trades.filter((t) => !t.seller),
+      resales: { complete, sales: trades.filter((t) => t.seller) },
     };
   }
 
@@ -220,7 +253,12 @@ function createApp(config, overrides = {}) {
     "GET /api/events": async (req, { count }) => {
       await linkedEvents(Number(count) || 0);
       // Details stay as the exact text that was hashed, so the website can check them against the contract
-      return { events: db.all("SELECT event_id AS id, details FROM requests WHERE event_id IS NOT NULL") };
+      return { events: await db.all("SELECT event_id AS id, details FROM requests WHERE event_id IS NOT NULL") };
+    },
+    // Latest purchases and resales. Everything here is already public on the blockchain.
+    "GET /api/activity": async () => {
+      const complete = await copyTrades();
+      return { complete, trades: (await db.all("SELECT * FROM trades ORDER BY block DESC, log_index DESC LIMIT 12")).map(tradeView) };
     },
     // Ticket metadata and pictures. Public, and readable by wallets and marketplaces on other sites.
     "GET /api/tickets/:id": async (req, { id }) => {
@@ -232,9 +270,14 @@ function createApp(config, overrides = {}) {
       const { details, tier, ticketId } = await mintedTicket(Number(id));
       return image(await gallery.ticket(details, tier, ticketId, size === "small"), LONG);
     },
+    "GET /api/tickets/:id/history": async (req, { id }) => {
+      const complete = await copyTrades();
+      const trades = await db.all("SELECT * FROM trades WHERE ticket_id = ? ORDER BY block, log_index", Number(id));
+      return { complete, serial: serialOf(Number(id) % 2 ** 40), trades: trades.map(tradeView) };
+    },
     // The reference is random, so artwork of a request that is not public yet cannot be guessed
-    "GET /api/artwork/:ref": async (req, { ref }) => image(await gallery.banner(detailsByRef(ref)), LONG),
-    "GET /api/artwork/:ref/:tier": async (req, { ref, tier }) => image(await gallery.ticket(detailsByRef(ref), Number(tier), null, true), LONG),
+    "GET /api/artwork/:ref": async (req, { ref }) => image(await gallery.banner(await detailsByRef(ref)), LONG),
+    "GET /api/artwork/:ref/:tier": async (req, { ref, tier }) => image(await gallery.ticket(await detailsByRef(ref), Number(tier), null, true), LONG),
 
     // Organizer accounts
     "POST /api/organizer/register": async (req, _, body, res) => {
@@ -242,164 +285,217 @@ function createApp(config, overrides = {}) {
       check(/^[\w.@-]+$/.test(username), "Use letters, numbers, dots, dashes or @ in the username.");
       check(typeof body.password === "string" && body.password.length >= 10 && body.password.length <= 200, "The password needs at least 10 characters.");
       const password = await hashPassword(body.password);
-      check(!db.get("SELECT 1 FROM users WHERE username = ?", username), "That username is taken.", 409);
-      const { lastInsertRowid } = db.run("INSERT INTO users (username, password, created_at) VALUES (?, ?, ?)", username, password, seconds());
-      sessions.start(res, "organizer", lastInsertRowid);
+      const user = await db.get("INSERT INTO users (username, password, created_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING RETURNING id", username, password, seconds());
+      check(user, "That username is taken.", 409);
+      await sessions.start(res, "organizer", user.id);
       return { username };
     },
     "POST /api/organizer/login": async (req, _, body, res) => {
       const username = String(body.username || "").trim();
-      check(loginLimit(`${req.ip}|${username.toLowerCase()}`), "Too many attempts. Wait 15 minutes and try again.", 429);
-      const user = db.get("SELECT * FROM users WHERE username = ?", username);
+      check(await loginLimit(`${req.ip}|${username.toLowerCase()}`), "Too many attempts. Wait 15 minutes and try again.", 429);
+      const user = await db.get("SELECT * FROM users WHERE lower(username) = lower(?)", username);
       check(await checkPassword(String(body.password || "").slice(0, 200), user?.password), "The username or password is wrong.", 401);
-      sessions.start(res, "organizer", user.id);
+      await sessions.start(res, "organizer", user.id);
       return { username: user.username };
     },
-    "POST /api/organizer/logout": async (req, _, body, res) => (sessions.end(req, res, "organizer"), {}),
+    "POST /api/organizer/logout": async (req, _, body, res) => (await sessions.end(req, res, "organizer"), {}),
     "GET /api/organizer": async (req) => {
-      const user = organizer(req);
-      const rows = () => db.all("SELECT * FROM requests WHERE organizer_id = ? ORDER BY id DESC", user.id);
-      if (rows().some((r) => r.status === "pending")) await linkedEvents();
-      return { username: user.username, requests: rows().map((r) => ({ ...requestView(r), checkedIn: r.event_id ? entryCount(r.event_id) : 0 })) };
+      const user = await organizer(req);
+      const load = () => db.all("SELECT * FROM requests WHERE organizer_id = ? ORDER BY id DESC", user.id);
+      let rows = await load();
+      if (rows.some((r) => r.status === "pending")) {
+        await linkedEvents();
+        rows = await load();
+      }
+      const entries = await entryCounts();
+      return { username: user.username, requests: rows.map((r) => ({ ...requestView(r), checkedIn: entries.get(r.event_id) || 0 })) };
     },
     "POST /api/organizer/requests": async (req, _, body) => {
-      const user = organizer(req);
-      check(db.get("SELECT COUNT(*) AS n FROM requests WHERE organizer_id = ? AND status = 'pending'", user.id).n < 20, "You have too many pending requests.");
+      const user = await organizer(req);
+      check((await db.get("SELECT COUNT(*) AS n FROM requests WHERE organizer_id = ? AND status = 'pending'", user.id)).n < 20, "You have too many pending requests.");
       const { details, terms, payout } = readRequest(body);
-      check(!details.poster || gallery.hasPoster(details.poster), "Upload the poster again.");
+      check(!details.poster || (await gallery.hasPoster(details.poster)), "Upload the poster again.");
       const ref = crypto.randomBytes(6).toString("hex");
       // The reference makes every hash unique, even for two events with the same description
       const json = JSON.stringify({ ref, ...details });
-      const { lastInsertRowid } = db.run(
-        "INSERT INTO requests (organizer_id, ref, details, details_hash, terms, payout, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+      const { id } = await db.get(
+        "INSERT INTO requests (organizer_id, ref, details, details_hash, terms, payout, created_at) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id",
         user.id, ref, json, ethers.utils.id(json), JSON.stringify(terms), payout, seconds());
-      return requestView(requestRow(lastInsertRowid));
+      return requestView(await requestRow(id));
     },
     "POST /api/organizer/posters": async (req, _, body) => {
-      check(drawLimit(organizer(req).id), "Too many images. Wait 15 minutes and try again.", 429);
-      const { hash, problem } = gallery.savePoster(Buffer.from(String(body.image || ""), "base64"));
+      check(await drawLimit((await organizer(req)).id), "Too many images. Wait 15 minutes and try again.", 429);
+      const { hash, problem } = await gallery.savePoster(Buffer.from(String(body.image || ""), "base64"));
       check(hash, problem);
       return { poster: hash };
     },
+    // Hands a linked picture to the organizer's own browser, which prepares it like an uploaded file
+    "POST /api/organizer/fetch-image": async (req, _, body) => {
+      check(await drawLimit((await organizer(req)).id), "Too many images. Wait 15 minutes and try again.", 429);
+      const { type, data } = await downloadImage(text(body.url, "Image address", 2000)).catch((error) => fail(400, error.problem || "The image could not be downloaded."));
+      return { type, image: data.toString("base64") };
+    },
     "POST /api/organizer/preview": async (req, _, body) => {
-      check(drawLimit(organizer(req).id), "Too many previews. Wait 15 minutes and try again.", 429);
+      check(await drawLimit((await organizer(req)).id), "Too many previews. Wait 15 minutes and try again.", 429);
       const details = { ref: "preview", ...readDescription({ ...body, name: body.name?.trim() || "Your event", venue: body.venue?.trim() || "Venue" }),
         startsAt: integer(body.startsAt, "Start time", 0, seconds() + 700 * 86400) };
-      check(!details.poster || gallery.hasPoster(details.poster), "Upload the poster again.");
+      check(!details.poster || (await gallery.hasPoster(details.poster)), "Upload the poster again.");
       return { designs: await gallery.preview(details, TIERS.map((_, i) => i)) };
     },
     "GET /api/organizer/requests/:id/payout-message": async (req, { id }) =>
-      ({ message: payoutMessage(requestRow(id, "AND organizer_id = ?", organizer(req).id), config) }),
+      ({ message: payoutMessage(await requestRow(id, "AND organizer_id = ?", (await organizer(req)).id), config) }),
     "POST /api/organizer/requests/:id/payout-proof": async (req, { id }, body) => {
-      const row = requestRow(id, "AND organizer_id = ?", organizer(req).id);
+      const row = await requestRow(id, "AND organizer_id = ?", (await organizer(req)).id);
       check(row.status === "pending", "This request is no longer pending.");
       check(chain.messageSigner(payoutMessage(row, config), String(body.signature)) === row.payout, "That signature is not from the payout address.");
-      db.run("UPDATE requests SET payout_proof = 'Signed by the payout wallet' WHERE id = ?", row.id);
-      return requestView(requestRow(id));
+      await db.run("UPDATE requests SET payout_proof = 'Signed by the payout wallet' WHERE id = ?", row.id);
+      return requestView(await requestRow(id));
     },
     "GET /api/organizer/events/:id/report": async (req, { id }) => {
-      const user = organizer(req);
-      const owns = () => db.get("SELECT 1 FROM requests WHERE event_id = ? AND organizer_id = ?", Number(id), user.id);
-      if (!owns()) await linkedEvents();
-      check(owns(), "Event not found.", 404);
+      const user = await organizer(req);
+      const owns = () => db.get("SELECT 1 AS yes FROM requests WHERE event_id = ? AND organizer_id = ?", Number(id), user.id);
+      if (!(await owns())) await linkedEvents();
+      check(await owns(), "Event not found.", 404);
       return report(Number(id));
     },
 
-    // Platform admin, signed in with a wallet that has an on-chain role
-    "POST /api/admin/challenge": async (req, _, body) => {
-      const wallet = address(body.address, "Wallet");
-      const nonce = crypto.randomBytes(16).toString("hex");
-      const message = `Sign in to ChainPass admin\n\nWallet: ${wallet}\nNetwork: ${config.network} (${config.chainId})\nCode: ${nonce}`;
-      db.run("DELETE FROM challenges WHERE expires_at < ?", seconds());
-      db.run("INSERT INTO challenges VALUES (?, ?, ?, ?)", nonce, message, wallet, seconds() + 300);
-      return { nonce, message };
-    },
+    // The administrator: one account from the server's settings. There is no route that creates another.
     "POST /api/admin/login": async (req, _, body, res) => {
-      const row = db.get("DELETE FROM challenges WHERE nonce = ? AND expires_at > ? RETURNING *", String(body.nonce), seconds());
-      check(row && chain.messageSigner(row.message, String(body.signature)) === row.address, "The signature could not be checked. Try again.", 401);
-      roleCache.delete(row.address);
-      const current = await roles(row.address);
-      check(isPlatform(current), "This wallet is not a ChainPass admin.", 403);
-      sessions.start(res, "admin", row.address);
-      audit(row.address, "sign in");
-      return { address: row.address, roles: current };
+      check(config.admin, "Admin sign-in is not set up on this server. Run: npm run admin:password", 503);
+      check(await loginLimit(`admin|${req.ip}`), "Too many attempts. Wait 15 minutes and try again.", 429);
+      const known = sameText(String(body.email || "").trim().toLowerCase(), config.admin.email);
+      const correct = await checkPassword(String(body.password || "").slice(0, 200), config.admin.passwordHash);
+      if (!known || !correct) {
+        await audit("unknown", "failed sign-in");
+        fail(401, "The email or password is wrong.");
+      }
+      await sessions.start(res, "admin", adminSubject());
+      await audit(config.admin.email, "sign in");
+      return { email: config.admin.email };
     },
-    "POST /api/admin/logout": async (req, _, body, res) => (sessions.end(req, res, "admin"), {}),
+    "POST /api/admin/logout": async (req, _, body, res) => {
+      await audit(await admin(req), "sign out");
+      await sessions.end(req, res, "admin");
+      return {};
+    },
     "GET /api/admin": async (req) => {
-      const wallet = await admin(req);
+      const email = await admin(req);
       await linkedEvents();
-      const rows = db.all("SELECT requests.*, users.username FROM requests JOIN users ON users.id = organizer_id ORDER BY requests.id DESC");
-      const reports = db.all("SELECT event_id, ticket_id, owner, message, at FROM reports ORDER BY id DESC LIMIT 200");
+      const [rows, reports, entries, operator] = await Promise.all([
+        db.all("SELECT requests.*, users.username FROM requests JOIN users ON users.id = organizer_id ORDER BY requests.id DESC"),
+        db.all("SELECT event_id, ticket_id, owner, message, at FROM reports ORDER BY id DESC LIMIT 200"),
+        entryCounts(), chain.operator()]);
       return {
-        address: wallet, roles: await roles(wallet),
+        email, operator,
         requests: rows.map((r) => ({
-          ...requestView(r), organizer: r.username, checkedIn: r.event_id ? entryCount(r.event_id) : 0,
+          ...requestView(r), organizer: r.username, checkedIn: entries.get(r.event_id) || 0,
           reports: reports.filter((p) => p.event_id === r.event_id).map((p) => ({ ticketId: p.ticket_id, owner: p.owner, message: p.message, at: p.at })),
         })),
       };
     },
     "POST /api/admin/requests/:id/confirm-payout": async (req, { id }, body) => {
-      const wallet = await admin(req);
-      const row = requestRow(id, "AND status = 'pending'");
+      const email = await admin(req);
+      const row = await requestRow(id, "AND status = 'pending'");
       const note = text(body.note, "How you checked the address", 200, 10);
-      db.run("UPDATE requests SET payout_proof = ? WHERE id = ?", `Confirmed by ChainPass: ${note}`, row.id);
-      audit(wallet, "confirm payout", `Request ${row.ref}, ${row.payout}: ${note}`);
-      return requestView(requestRow(id));
+      await db.run("UPDATE requests SET payout_proof = ? WHERE id = ?", `Confirmed by ChainPass: ${note}`, row.id);
+      await audit(email, "confirm payout address", `${JSON.parse(row.details).name}, ${row.payout}: ${note}`);
+      return requestView(await requestRow(id));
+    },
+    "POST /api/admin/requests/:id/approve": async (req, { id }, body) => {
+      const email = await admin(req);
+      const disputeWindow = integer(body.disputeWindow, "Time for problem reports", 0, 30 * 86400);
+      await linkedEvents();
+      const row = await requestRow(id, "AND status = 'pending'");
+      check(row.payout_proof, "Confirm the payout address first.");
+      // Only one approval can get past this line, so a double tap never creates the event twice
+      const claimed = await db.run("UPDATE requests SET approving_at = ? WHERE id = ? AND status = 'pending' AND (approving_at IS NULL OR approving_at < ?)", seconds(), row.id, seconds() - APPROVAL_TIME);
+      check(claimed === 1, "This event is already being approved.", 409);
+      const { tiers, ...terms } = JSON.parse(row.terms);
+      let hash;
+      try {
+        hash = await chain.act("createTieredEvent", [{ ...terms, payout: row.payout, disputeWindow, detailsHash: row.details_hash }, tiers.map((t) => ({ ...t, sold: 0 })), true]);
+      } catch (error) {
+        // Nothing was sent, so it can be tried again at once
+        if (error.unsent) await db.run("UPDATE requests SET approving_at = NULL WHERE id = ?", row.id);
+        throw error;
+      }
+      await db.run("UPDATE requests SET tx_hash = ? WHERE id = ?", hash, row.id);
+      await audit(email, "approve event", JSON.parse(row.details).name, { txHash: hash });
+      return { hash };
     },
     "POST /api/admin/requests/:id/reject": async (req, { id }, body) => {
-      const wallet = await admin(req);
-      const row = requestRow(id, "AND status = 'pending'");
+      const email = await admin(req);
+      const row = await requestRow(id, "AND status = 'pending'");
       const reason = text(body.reason, "Reason", 300);
-      db.run("UPDATE requests SET status = 'rejected', reason = ? WHERE id = ? AND status = 'pending'", reason, row.id);
-      audit(wallet, "reject request", `${row.ref}: ${reason}`);
-      return requestView(requestRow(id));
+      const changed = await db.run("UPDATE requests SET status = 'rejected', reason = ? WHERE id = ? AND status = 'pending' AND (approving_at IS NULL OR approving_at < ?)", reason, row.id, seconds() - APPROVAL_TIME);
+      check(changed === 1, "This event is already being approved.", 409);
+      await audit(email, "reject request", `${JSON.parse(row.details).name}: ${reason}`);
+      return requestView(await requestRow(id));
+    },
+    "POST /api/admin/events/:id/action": async (req, { id }, body) => {
+      const email = await admin(req);
+      const eventId = Number(id);
+      let action = Object.hasOwn(EVENT_ACTIONS, String(body.action)) && EVENT_ACTIONS[body.action];
+      if (body.action === "send-refunds") {
+        const ids = (await chain.tickets(eventId)).filter((t) => t.owner !== ethers.constants.AddressZero).slice(0, REFUND_BATCH).map((t) => t.ticketId.toNumber());
+        check(ids.length, "Every ticket was already refunded.");
+        action = { call: "refundTickets", args: () => [ids], label: `send ${ids.length} refunds` };
+      }
+      check(action, "That action does not exist.");
+      const hash = await chain.act(action.call, action.args(eventId));
+      await audit(email, action.label, null, { txHash: hash, eventId });
+      return { hash };
     },
     "GET /api/admin/events/:id/staff": async (req, { id }) => {
       await admin(req);
-      return { staff: db.all("SELECT id, name, created_at AS createdAt FROM staff WHERE event_id = ? AND active = 1 ORDER BY id", Number(id)) };
+      return { staff: await db.all("SELECT id, name, created_at FROM staff WHERE event_id = ? AND active = 1 ORDER BY id", Number(id)) };
     },
     "POST /api/admin/events/:id/staff": async (req, { id }, body) => {
-      const wallet = await admin(req);
+      const email = await admin(req);
       const name = text(body.name, "Name", 60);
       // Asks the contract directly, because a new event may not be in the cached list. Refuses unknown events.
       await chain.event(Number(id));
       const code = createStaffCode();
-      db.run("INSERT INTO staff (event_id, name, code_hash, created_at) VALUES (?, ?, ?, ?)", Number(id), name, hashStaffCode(code), seconds());
-      audit(wallet, "add gate staff", `Event ${id}: ${name}`);
+      await db.run("INSERT INTO staff (event_id, name, code_hash, created_at) VALUES (?, ?, ?, ?)", Number(id), name, hashStaffCode(code), seconds());
+      await audit(email, "add gate staff", name, { eventId: Number(id) });
       // Shown once. Only its hash is stored.
       return { code };
     },
     "POST /api/admin/staff/:id/remove": async (req, { id }) => {
-      const wallet = await admin(req);
-      const row = db.get("UPDATE staff SET active = 0 WHERE id = ? RETURNING name, event_id", Number(id)) || fail(404, "Staff member not found.");
-      db.run("DELETE FROM sessions WHERE kind = 'staff' AND subject = ?", String(Number(id)));
-      audit(wallet, "remove gate staff", `Event ${row.event_id}: ${row.name}`);
+      const email = await admin(req);
+      const row = (await db.get("UPDATE staff SET active = 0 WHERE id = ? RETURNING name, event_id", Number(id))) || fail(404, "Staff member not found.");
+      await db.run("DELETE FROM sessions WHERE kind = 'staff' AND subject = ?", String(Number(id)));
+      await audit(email, "remove gate staff", row.name, { eventId: row.event_id });
       return {};
     },
     "GET /api/admin/events/:id/report": async (req, { id }) => (await admin(req), report(Number(id))),
     "GET /api/admin/events/:id/scans": async (req, { id }) => {
       await admin(req);
-      return {
-        scans: db.all(`SELECT scans.id, staff.name AS staff, ticket_id AS ticketId, result, reason, at FROM scans JOIN staff ON staff.id = staff_id
-          WHERE scans.event_id = ? ORDER BY scans.id DESC LIMIT 200`, Number(id)),
-      };
+      const rows = await db.all(`SELECT scans.id, staff.name, ticket_id, result, reason, at FROM scans JOIN staff ON staff.id = staff_id
+        WHERE scans.event_id = ? ORDER BY scans.id DESC LIMIT 200`, Number(id));
+      return { scans: rows.map((r) => ({ id: r.id, staff: r.name, ticketId: r.ticket_id, result: r.result, reason: r.reason, at: r.at })) };
     },
-    "GET /api/admin/audit": async (req) => (await admin(req), { audit: db.all("SELECT * FROM audit ORDER BY id DESC LIMIT 200") }),
+    "GET /api/admin/audit": async (req) => {
+      await admin(req);
+      const rows = await db.all("SELECT * FROM audit ORDER BY id DESC LIMIT 200");
+      return { audit: rows.map((r) => ({ id: r.id, actor: r.actor, action: r.action, detail: r.detail, txHash: r.tx_hash, eventId: r.event_id, at: r.at })) };
+    },
 
     // Gate staff, signed in with a code for one event
     "POST /api/gate/login": async (req, _, body, res) => {
-      const row = db.get("SELECT * FROM staff WHERE code_hash = ? AND active = 1", hashStaffCode(body.code || "")) || fail(401, "That staff code is not valid.");
-      sessions.start(res, "staff", row.id);
+      const row = (await db.get("SELECT * FROM staff WHERE code_hash = ? AND active = 1", hashStaffCode(body.code || ""))) || fail(401, "That staff code is not valid.");
+      await sessions.start(res, "staff", row.id);
       return { eventId: row.event_id, name: row.name };
     },
-    "POST /api/gate/logout": async (req, _, body, res) => (sessions.end(req, res, "staff"), {}),
+    "POST /api/gate/logout": async (req, _, body, res) => (await sessions.end(req, res, "staff"), {}),
     "GET /api/gate": async (req) => {
-      const row = staff(req);
-      const recent = db.all(`SELECT ticket_id AS ticketId, at, staff_id = ? AS mine FROM redemptions WHERE event_id = ? ORDER BY at DESC, ticket_id DESC LIMIT 8`, row.id, row.event_id);
-      return { eventId: row.event_id, name: row.name, checkedIn: entryCount(row.event_id), recent: recent.map((r) => ({ ...r, mine: r.mine === 1 })) };
+      const row = await staff(req);
+      const [recent, checkedIn] = await Promise.all([
+        db.all("SELECT ticket_id, at, staff_id FROM redemptions WHERE event_id = ? ORDER BY at DESC, ticket_id DESC LIMIT 8", row.event_id), entryCount(row.event_id)]);
+      return { eventId: row.event_id, name: row.name, checkedIn, recent: recent.map((r) => ({ ticketId: r.ticket_id, at: r.at, mine: r.staff_id === row.id })) };
     },
     "POST /api/gate/scan": async (req, _, body) => {
-      const row = staff(req);
+      const row = await staff(req);
       check(typeof body.code === "string" && body.code.length < 1000, "The QR code is missing.");
       check(/^[0-9a-f-]{16,64}$/i.test(body.scanId || ""), "The scan reference is missing.");
       return gate.scan(body.code, body.scanId, row);
@@ -408,7 +504,7 @@ function createApp(config, overrides = {}) {
 
     // Resale listings: signed messages, no transaction
     "GET /api/listings": async () => {
-      const rows = db.all("SELECT * FROM listings WHERE expiry > ?", seconds() + 30);
+      const rows = await db.all("SELECT * FROM listings WHERE expiry > ?", seconds() + 30);
       const events = new Map((await chain.events()).map((e) => [e.id, e]));
       const now = rows.length ? await chain.now() : 0;
       const open = rows.filter((r) => events.get(r.event_id)?.state === STATE.ACTIVE && now < events.get(r.event_id).checkInAt);
@@ -431,9 +527,9 @@ function createApp(config, overrides = {}) {
       check(nonce.eq(listing.nonce), "This listing is out of date. Try again.");
       check(owner && chain.listingSigner(listing, String(body.signature)) === owner, "The listing was not signed by the ticket owner.", 403);
       // An earlier signature stays valid on-chain until it expires or is cancelled, so a new price must not hide it
-      const earlier = db.get("SELECT 1 FROM listings WHERE ticket_id = ? AND nonce = ? AND expiry > ?", listing.ticketId, listing.nonce, seconds());
+      const earlier = await db.get("SELECT 1 FROM listings WHERE ticket_id = ? AND nonce = ? AND expiry > ?", listing.ticketId, listing.nonce, seconds());
       check(!earlier, "This ticket is already listed. Remove that listing first.", 409);
-      db.run(`INSERT INTO listings VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (ticket_id) DO UPDATE SET
+      await db.run(`INSERT INTO listings VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (ticket_id) DO UPDATE SET
         seller = excluded.seller, price = excluded.price, nonce = excluded.nonce, expiry = excluded.expiry, signature = excluded.signature, created_at = excluded.created_at`,
         listing.ticketId, eventId, owner, listing.price, listing.nonce, listing.expiry, String(body.signature), seconds());
       return {};
@@ -446,7 +542,7 @@ function createApp(config, overrides = {}) {
       const owner = await chain.ownerOf(ticketId);
       const signed = `ChainPass problem report\n\nTicket: ${ticketId}\nNetwork: ${config.chainId}\n\n${message}`;
       check(owner && chain.messageSigner(signed, String(body.signature)) === owner, "Only the ticket owner can report a problem.", 403);
-      db.run(`INSERT INTO reports (event_id, ticket_id, owner, message, at) VALUES (?, ?, ?, ?, ?)
+      await db.run(`INSERT INTO reports (event_id, ticket_id, owner, message, at) VALUES (?, ?, ?, ?, ?)
         ON CONFLICT (ticket_id) DO UPDATE SET owner = excluded.owner, message = excluded.message, at = excluded.at`,
         Math.floor(ticketId / TICKETS_PER_EVENT), ticketId, owner, message, seconds());
       return {};
@@ -463,13 +559,14 @@ function createApp(config, overrides = {}) {
     if (!route) fail(404, "Not found.");
     // Browsers cannot send JSON across sites without permission, which this server never gives
     if (req.method === "POST") check((req.headers["content-type"] || "").startsWith("application/json"), "Send JSON.", 415);
-    if (/login|register|challenge/.test(pathname)) check(addressLimit(req.ip), "Too many attempts. Wait 15 minutes and try again.", 429);
+    if (/login|register/.test(pathname)) check(await addressLimit(req.ip), "Too many attempts. Wait 15 minutes and try again.", 429);
+    await (checked ||= checkDatabase().catch((error) => { checked = null; throw error; }));
     const body = req.method === "POST" ? await readJson(req, pathname.endsWith("/posters") ? MAX_POSTER : 32768) : undefined;
     return route.handler(req, { count: searchParams.get("count"), size: searchParams.get("size"), ...route.pattern.exec(pathname).groups }, body, res);
   }
 
-  const server = http.createServer(async (req, res) => {
-    req.ip = req.socket.remoteAddress;
+  async function handler(req, res) {
+    req.ip = (config.trustProxy && req.headers["x-real-ip"]) || req.socket.remoteAddress;
     try {
       const url = new URL(req.url, "http://localhost");
       const { pathname } = url;
@@ -486,7 +583,14 @@ function createApp(config, overrides = {}) {
       console.error(error);
       send(res, 500, { error: "Something went wrong on the server." });
     }
-  });
+  }
+  return { handler, db };
+}
+
+/** The same server as a normal program, for your own computer */
+function createApp(config, overrides) {
+  const { handler, db } = createHandler(config, overrides);
+  const server = http.createServer(handler);
   server.on("close", () => db.close());
   return server;
 }
@@ -528,7 +632,7 @@ const TYPES = {
   ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml",
   ".png": "image/png", ".jpg": "image/jpeg", ".ico": "image/x-icon", ".woff2": "font/woff2", ".txt": "text/plain",
 };
-const { headers: SECURITY_HEADERS } = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "frontend", "vercel.json"))).headers[0];
+const { headers: SECURITY_HEADERS } = require("../vercel.json").headers[0];
 
 function serveWebsite({ website, isLocal }, pathname, res) {
   const root = path.resolve(website);
@@ -545,4 +649,4 @@ function serveWebsite({ website, isLocal }, pathname, res) {
   });
 }
 
-module.exports = { createApp };
+module.exports = { createApp, createHandler };
