@@ -114,6 +114,7 @@ contract ChainPassTickets is ERC721, EIP712, AccessControl, ReentrancyGuard {
     uint public constant RESOLUTION_TIME = 60 days;
     /// Ticket ID = event ID * TICKETS_PER_EVENT + number within the event, from 1
     uint public constant TICKETS_PER_EVENT = 1_000_000;
+    uint public constant MAX_PER_PURCHASE = 10;
     /// Besides General (tier 0): VIP (1) and Platinum (2)
     uint public constant MAX_EXTRA_TIERS = 2;
 
@@ -315,7 +316,7 @@ contract ChainPassTickets is ERC721, EIP712, AccessControl, ReentrancyGuard {
 
     /// @notice Buy one ticket. Needs a token allowance of at least the price.
     function purchaseTicket(uint eventId) external nonReentrant returns (uint ticketId) {
-        return _purchase(eventId, 0);
+        return _purchase(eventId, 0, 1);
     }
 
     /// @notice Approve and buy in one transaction, for tokens that support EIP-2612
@@ -325,21 +326,25 @@ contract ChainPassTickets is ERC721, EIP712, AccessControl, ReentrancyGuard {
         returns (uint ticketId)
     {
         _usePermit(permit);
-        return _purchase(eventId, 0);
+        return _purchase(eventId, 0, 1);
     }
 
-    /// @notice Buy a ticket of one type: 0 General, 1 VIP, 2 Platinum
-    function purchaseTier(uint eventId, uint tier) external nonReentrant returns (uint ticketId) {
-        return _purchase(eventId, tier);
-    }
-
-    function purchaseTierWithPermit(uint eventId, uint tier, Permit calldata permit)
+    /// @notice Buy up to 10 tickets of one type: 0 General, 1 VIP, 2 Platinum. Each is its own NFT, numbered from the returned ID.
+    function purchaseTickets(uint eventId, uint tier, uint quantity)
         external
         nonReentrant
-        returns (uint ticketId)
+        returns (uint firstTicketId)
+    {
+        return _purchase(eventId, tier, quantity);
+    }
+
+    function purchaseTicketsWithPermit(uint eventId, uint tier, uint quantity, Permit calldata permit)
+        external
+        nonReentrant
+        returns (uint firstTicketId)
     {
         _usePermit(permit);
-        return _purchase(eventId, tier);
+        return _purchase(eventId, tier, quantity);
     }
 
     /// @notice Buy a ticket listed by its owner. Payment and ticket change hands together.
@@ -445,40 +450,43 @@ contract ChainPassTickets is ERC721, EIP712, AccessControl, ReentrancyGuard {
 
     // --- Internal -----------------------------------------------------------
 
-    function _purchase(uint eventId, uint tier) private returns (uint ticketId) {
+    function _purchase(uint eventId, uint tier, uint quantity) private returns (uint firstTicketId) {
         EventData storage e = _inState(eventId, State.Active);
         require(block.timestamp < e.endsAt, "Event has ended");
-        uint number = uint(e.sold) + 1;
-        uint price = _reserve(e, eventId, tier);
+        require(quantity > 0 && quantity <= MAX_PER_PURCHASE, "Buy 1 to 10 tickets at a time");
+        uint price = _reserve(e, eventId, tier, quantity);
+        uint total = price * quantity;
 
-        e.sold = uint32(number);
-        e.ticketEscrow += uint128(price);
-        totalEscrow += price;
-        ticketId = eventId * TICKETS_PER_EVENT + number;
-        if (tier > 0) tierBits[ticketId >> 7] |= tier << ((ticketId & 127) * 2);
-
-        _collect(price);
-        emit TicketPurchased(eventId, ticketId, msg.sender, price);
-        _safeMint(msg.sender, ticketId);
+        firstTicketId = eventId * TICKETS_PER_EVENT + e.sold + 1;
+        e.sold += uint32(quantity);
+        e.ticketEscrow += uint128(total);
+        totalEscrow += total;
+        uint end = firstTicketId + quantity;
+        if (tier > 0) for (uint id = firstTicketId; id < end; id++) tierBits[id >> 7] |= tier << ((id & 127) * 2);
+        _collect(total);
+        for (uint id = firstTicketId; id < end; id++) {
+            emit TicketPurchased(eventId, id, msg.sender, price);
+            _safeMint(msg.sender, id);
+        }
     }
 
-    /// @dev Checks that the ticket type is not sold out and returns its price
-    function _reserve(EventData storage e, uint eventId, uint tier) private returns (uint) {
+    /// @dev Checks that enough tickets of this type are left and returns the price of one
+    function _reserve(EventData storage e, uint eventId, uint tier, uint quantity) private returns (uint) {
         Tier[] storage tiers = extraTiers[eventId];
         if (tier > 0) {
             require(tier <= tiers.length, "Ticket type does not exist");
             Tier storage t = tiers[tier - 1];
-            require(t.sold < t.supply, "Sold out");
-            t.sold++;
+            require(t.sold + quantity <= t.supply, "Sold out");
+            t.sold += uint32(quantity);
             return t.price;
         }
-        uint sold = e.sold;
+        uint sold = e.sold + quantity;
         uint supply = e.supply;
         for (uint i = 0; i < tiers.length; i++) {
             sold -= tiers[i].sold;
             supply -= tiers[i].supply;
         }
-        require(sold < supply, "Sold out");
+        require(sold <= supply, "Sold out");
         return e.price;
     }
 

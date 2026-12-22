@@ -61,10 +61,11 @@ async function main() {
   const tiers = [{ price: usdt(25), supply: 50, sold: 0 }, { price: usdt(60), supply: 10, sold: 0 }];
   await send(tickets.createEvent(config, true));
   await send(tickets.createTieredEvent(config, tiers, true), "Create event with VIP and Platinum");
-  await send(tickets.connect(sami).purchaseTierWithPermit(3, 0, await permit(sami, usdt(10))));
-  await send(tickets.connect(sami).purchaseTierWithPermit(3, 1, await permit(sami, usdt(25))));
-  await send(tickets.connect(sami).purchaseTierWithPermit(3, 0, await permit(sami, usdt(10))), "Buy General ticket (event with types)");
-  await send(tickets.connect(sami).purchaseTierWithPermit(3, 1, await permit(sami, usdt(25))), "Buy VIP ticket (event with types)");
+  await send(tickets.connect(sami).purchaseTicketsWithPermit(3, 0, 1, await permit(sami, usdt(10))));
+  await send(tickets.connect(sami).purchaseTicketsWithPermit(3, 1, 1, await permit(sami, usdt(25))));
+  await send(tickets.connect(sami).purchaseTicketsWithPermit(3, 0, 1, await permit(sami, usdt(10))), "Buy General ticket (event with types)");
+  await send(tickets.connect(sami).purchaseTicketsWithPermit(3, 1, 1, await permit(sami, usdt(25))), "Buy VIP ticket (event with types)");
+  await send(tickets.connect(sami).purchaseTicketsWithPermit(3, 0, 10, await permit(sami, usdt(100))), "Buy ten tickets together");
   for (let i = 0; i < 11; i++) await send(tickets.connect(zara).purchaseTicket(2));
   await send(tickets.cancelEvent(2), "Cancel event");
   await send(tickets.connect(zara).refundTickets([2000001]), "Refund one ticket");
