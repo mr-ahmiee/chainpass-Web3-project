@@ -2,10 +2,9 @@
 const { ethers } = require("ethers");
 const fs = require("fs");
 const crypto = require("crypto");
-const { chromium, rpc, check, user, go, connect, done, errors, OUT, BASE, fails } = require("./lib");
+const { adminSignIn, buyTickets, chromium, rpc, check, user, go, connect, done, errors, OUT, BASE, fails } = require("./lib");
 const { tickets: TICKETS } = JSON.parse(fs.readFileSync(OUT + "deployments.json"))[31337];
 const NAME = "Artwork Gala";
-const EVENT = 3;
 const local = (seconds) => {
   const d = new Date(seconds * 1000);
   const p = (n) => String(n).padStart(2, "0");
@@ -48,11 +47,28 @@ const fetchBytes = async (url) => Buffer.from(await (await fetch(url)).arrayBuff
     await org.getByText("Velvet").click();
     const velvet = await designs();
     check("another theme changes the preview", velvet[0] !== stage[0]);
-    await f("Poster image").setInputFiles({ name: "x.png", mimeType: "image/png", buffer: Buffer.from("not an image") });
+    await f("Artist photo or poster").setInputFiles({ name: "x.png", mimeType: "image/png", buffer: Buffer.from("not an image") });
     check("a broken image file is refused", await shows(org.getByText("not an image your browser can open")));
-    await f("Poster image").setInputFiles("frontend/public/hero.jpg");
-    await org.getByRole("button", { name: "Change poster" }).waitFor();
-    check("an uploaded poster appears in the preview", (await designs())[0] !== velvet[0]);
+    await f("Artist photo or poster").setInputFiles("frontend/public/hero.jpg");
+    await org.getByRole("button", { name: "Change image" }).waitFor({ timeout: 45000 });
+    const cut = await designs();
+    check("AI in the browser cuts out the person and puts them on the theme", cut[0] !== velvet[0] && (await org.getByRole("checkbox", { name: /Cut out the artist/ }).isChecked()));
+    await org.locator("[data-preview]").screenshot({ path: OUT + "art-cutout.png" });
+    await org.getByText("Two-tone").click();
+    check("an image style changes the preview", (await designs())[0] !== cut[0]);
+    await org.getByText("Original", { exact: true }).click();
+    await org.getByText("Cut out the artist with AI").click();
+    check("the cut-out can be turned off", (await designs())[0] !== cut[0] && !(await org.getByRole("checkbox", { name: /Cut out the artist/ }).isChecked()));
+    await org.getByText("Cut out the artist with AI").click();
+    await designs();
+    await org.getByLabel("Link to an image").fill("https://127.0.0.1/private.jpg");
+    await org.getByRole("button", { name: "Use link" }).click();
+    check("a link to a private address is refused", await shows(org.getByText("Enter a full image address")));
+    await org.route("**/api/organizer/fetch-image", (route) => route.fulfill({ json: { type: "image/jpeg", image: fs.readFileSync("frontend/public/hero.jpg").toString("base64") } }));
+    await org.getByLabel("Link to an image").fill("https://images.example/artist.jpg");
+    await org.getByRole("button", { name: "Use link" }).click();
+    await org.getByLabel("Link to an image").and(org.locator("[value='']")).waitFor({ timeout: 45000 });
+    check("a linked image is used like an uploaded one", (await designs())[0] === cut[0]);
     await f("Ticket price").fill("10");
     await f("Number of tickets").fill("6");
     await org.getByText("Add VIP tickets").click();
@@ -75,9 +91,7 @@ const fetchBytes = async (url) => Buffer.from(await (await fetch(url)).arrayBuff
     await org.getByText("Payout address confirmed").waitFor();
 
     // --- Admin reviews and approves
-    await go(admin, "/admin");
-    await connect(admin);
-    await admin.getByRole("button", { name: /Sign in as/ }).click();
+    await adminSignIn(admin);
     const card = admin.locator("[data-request]", { hasText: NAME });
     await card.locator("[data-picture=ready]").nth(2).waitFor();
     check("admin sees all three designs before approving", (await card.locator("[data-picture=ready]").count()) === 3);
@@ -85,6 +99,7 @@ const fetchBytes = async (url) => Buffer.from(await (await fetch(url)).arrayBuff
     await card.getByRole("button", { name: "Approve" }).click();
     await admin.getByRole("alertdialog").getByRole("button", { name: "Approve and open sales" }).click();
     await admin.getByRole("article").filter({ hasText: NAME }).waitFor();
+    const EVENT = Number(/(\d+)$/.exec(await admin.locator("a", { has: admin.getByRole("article").filter({ hasText: NAME }) }).getAttribute("href"))[1]);
 
     // --- Buyer
     await go(buyer, `/events/${EVENT}`);
@@ -94,15 +109,14 @@ const fetchBytes = async (url) => Buffer.from(await (await fetch(url)).arrayBuff
       await buyer.locator("button:visible", { hasText: "Get 1,000" }).click();
       await done(buyer, "Get test mUSDT");
     }
-    const buy = async (type, n) => {
+    const buy = async (type) => {
       await buyer.locator("label:visible", { hasText: new RegExp(`^${type}`) }).click();
-      await buyer.locator("button:visible", { hasText: /^Buy (ticket|another)$/ }).click();
-      await buyer.getByText(`Ticket #${n} is yours`).locator("visible=true").first().waitFor();
+      return buyTickets(buyer);
     };
     const before = Number(await rpc("eth_getTransactionCount", [A[6], "latest"]));
-    await buy("General", 1);
-    await buy("VIP", 2);
-    await buy("Platinum", 3);
+    await buy("General");
+    await buy("VIP");
+    await buy("Platinum");
     check("each type is bought in one transaction, with none for the artwork", Number(await rpc("eth_getTransactionCount", [A[6], "latest"])) - before === 3);
     check("a sold-out type cannot be chosen", await shows(buyer.locator("label:visible", { hasText: /^PlatinumSold out/ })));
     await buyer.screenshot({ path: OUT + "art-event.png", fullPage: true });
@@ -121,6 +135,7 @@ const fetchBytes = async (url) => Buffer.from(await (await fetch(url)).arrayBuff
     check("before check-in the page says when the QR opens", await shows(buyer.getByText(/Your entry QR appears here when check-in opens/)));
     const shown = await buyer.locator("[data-picture=ready] img").first().getAttribute("src");
     const metadata = await (await fetch(await contract.tokenURI(vip))).json();
+    check("the ticket page shows its serial and purchase", (await shows(buyer.getByText(/^CP-\w{4}-\w{4}$/))) && (await shows(buyer.getByText("Created and sold for 25 mUSDT"))));
     check("tokenURI leads to metadata for this ticket", metadata.name === `${NAME} - VIP Ticket #00002`, metadata.name);
     check("wallets and the website get the same picture", hash(await fetchBytes(metadata.image)) === hash(await fetchBytes(BASE + shown)));
     await buyer.getByRole("button", { name: "Add to wallet" }).click();

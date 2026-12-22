@@ -4,10 +4,12 @@ import { Link as RouterLink, useParams } from "react-router-dom";
 import { TicketArt } from "../components/Art";
 import EntryQr from "../components/EntryQr";
 import TicketActions, { ticketStatus } from "../components/TicketActions";
-import { Address, Card, EmptyState, Loading, Notice, Pill, Price, Ready, Row, TierPill } from "../components/ui";
+import { Address, Card, EmptyState, Loading, Notice, Pill, Price, Ready, Row, TierPill, TxLink } from "../components/ui";
 import { ADDRESSES, CHAIN } from "../config";
 import { useChainPass } from "../context/ChainPass";
+import { useLive } from "../context/useEvent";
 import { useListings } from "../context/useListings";
+import { api } from "../lib/api";
 import { useTickets } from "../context/useTickets";
 import { STATE, TIERS, errorMessage, eventIdOf, formatDate, sameAddress, ticketNumber } from "../lib/chain";
 import { formatUsdt } from "../lib/money";
@@ -53,11 +55,33 @@ function InWallet({ ticket }) {
   );
 }
 
+/** Every owner this ticket has had, with the transaction that proves it */
+function History({ history, error }) {
+  if (!history) return error ? <Text color="navy.500">{error}</Text> : <Text color="navy.500">Loading the history.</Text>;
+  return (
+    <Stack as="ol" listStyleType="none" spacing={0}>
+      {history.trades.map((t, i) => (
+        <HStack as="li" key={`${t.txHash}-${i}`} align="flex-start" spacing={4} pb={i === history.trades.length - 1 ? 0 : 5} position="relative">
+          <Box mt={1.5} w="12px" h="12px" borderRadius="full" bg={t.seller ? "orange.400" : "brand.500"} flexShrink={0} />
+          {i < history.trades.length - 1 && <Box position="absolute" left="5px" top="20px" bottom="-4px" w="2px" bg="navy.100" />}
+          <Box>
+            <Text fontWeight={700}>{t.seller ? "Resold" : "Created and sold"} for {formatUsdt(t.price)}</Text>
+            <Text fontSize="sm" color="navy.500">{t.seller && <><Address value={t.seller} /> to </>}<Address value={t.buyer} />, {formatDate(t.at)}</Text>
+            <TxLink hash={t.txHash}>View transaction</TxLink>
+          </Box>
+        </HStack>
+      ))}
+      {!history.complete && <Text fontSize="sm" color="orange.700">The blockchain could not be read just now, so recent changes may be missing.</Text>}
+    </Stack>
+  );
+}
+
 function Detail({ ticketId }) {
   const { account, events, connect, connecting } = useChainPass();
   const event = events.find((e) => e.id === eventIdOf(ticketId));
   const { tickets, error } = useTickets(event ? [event.id] : []);
   const { listings, error: listingError, reload } = useListings(event?.id);
+  const { data: history, error: historyError } = useLive(() => api.get(`/tickets/${ticketId}/history`), ticketId);
   const missing = (
     <EmptyState title="Ticket not found" action={<Button as={RouterLink} to="/tickets">My tickets</Button>}>This ticket does not exist, or it was refunded.</EmptyState>
   );
@@ -101,12 +125,17 @@ function Detail({ ticketId }) {
           <Heading as="h2" size="md" mb={2}>Ticket details</Heading>
           <Box as="dl">
             <Row label="Ticket number">#{String(ticketNumber(ticketId)).padStart(5, "0")}</Row>
+            {history && <Row label="Serial"><Text as="span" fontFamily="mono">{history.serial}</Text></Row>}
             <Row label="Ticket type">{TIERS[ticket.tier]}</Row>
             <Row label="Token ID">{ticketId}</Row>
             <Row label="Owner"><Address value={ticket.owner} /></Row>
             {listing && <Row label="On resale for"><Price inline value={listing.price} /></Row>}
             <Row label="Event"><Link as={RouterLink} to={`/events/${event.id}`} color="brand.600">View event page</Link></Row>
           </Box>
+        </Card>
+        <Card>
+          <Heading as="h2" size="md" mb={4}>Ownership history</Heading>
+          <History history={history} error={historyError} />
         </Card>
         {mine && <InWallet ticket={ticket} />}
       </Stack>

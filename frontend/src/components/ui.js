@@ -1,12 +1,12 @@
-import { useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Alert, AlertDescription, AlertDialog, AlertDialogBody, AlertDialogContent, AlertDialogFooter, AlertDialogHeader, AlertDialogOverlay,
   AlertIcon, Badge, Box, Button, Center, Flex, FormControl, FormErrorMessage, FormHelperText, FormLabel, Heading, HStack, Link,
-  Spinner, Stack, Table, TableContainer, Tbody, Text, Th, Thead, Tr,
+  Spinner, Stack, Table, TableContainer, Tbody, Text, Th, Thead, Tr, keyframes,
 } from "@chakra-ui/react";
 import { Link as RouterLink } from "react-router-dom";
 import { useChainPass } from "../context/ChainPass";
-import { explorerAddress } from "../config";
+import { explorerAddress, explorerTx } from "../config";
 import { STATE, TIERS, clock, formatDate, shortAddress } from "../lib/chain";
 import { formatPkr, formatUsdt } from "../lib/money";
 import { EventArt } from "./Art";
@@ -109,6 +109,51 @@ export function Address({ value }) {
   return url ? <Link href={url} isExternal color="brand.600">{text}</Link> : text;
 }
 
+/** Link to a transaction on the block explorer. The local chain has no explorer, so only the hash is shown there. */
+export function TxLink({ hash, children }) {
+  if (!hash) return null;
+  const url = explorerTx(hash);
+  const text = <Text as="span" fontFamily={children ? undefined : "mono"} fontSize="sm" title={hash}>{children || shortAddress(hash)}</Text>;
+  return url ? <Link href={url} isExternal color="brand.600" textDecoration="underline">{text}</Link> : <Text as="span" fontFamily="mono" fontSize="sm" title={hash}>{shortAddress(hash)}</Text>;
+}
+
+const shimmer = keyframes`from { transform: translateX(-100%); } to { transform: translateX(300%); }`;
+const throb = keyframes`0%, 100% { opacity: 1; } 50% { opacity: .55; }`;
+const LEVELS = {
+  good: { fill: "linear-gradient(90deg,#0f8579,#34d399)", track: "green.100", color: "green.700" },
+  low: { fill: "linear-gradient(90deg,#d97706,#fbbf24)", track: "orange.100", color: "orange.700" },
+  last: { fill: "linear-gradient(90deg,#b91c1c,#f87171)", track: "red.100", color: "red.700" },
+};
+
+/** How many tickets are left. The bar empties and turns from green to orange to red. The total is not shown. */
+export function Availability({ left, supply, large }) {
+  const share = supply ? left / supply : 0;
+  // Starts full and runs down to the real figure
+  const [width, setWidth] = useState(100);
+  useEffect(() => {
+    const timer = setTimeout(() => setWidth(left ? Math.max(3, share * 100) : 100), 120);
+    return () => clearTimeout(timer);
+  }, [left, share]);
+  const name = share > 0.4 ? "good" : share > 0.2 ? "low" : "last";
+  const level = LEVELS[name];
+  const sold = left ? Math.min(99, Math.floor((1 - share) * 100)) : 100;
+  return (
+    <Box data-left={left} data-level={left ? name : "none"}>
+      <Flex justify="space-between" align="baseline" mb={1.5} fontSize="sm">
+        <Text fontWeight={800} fontSize={large ? "lg" : "sm"} color={level.color} animation={left && name === "last" ? `${throb} 1.6s ease-in-out infinite` : undefined}>
+          {left ? `${left.toLocaleString()} ${left === 1 ? "ticket" : "tickets"} left` : "SOLD OUT"}
+        </Text>
+        <Text color="navy.500" fontSize="xs">{!left ? "" : name === "last" ? "Almost gone" : `${sold}% sold`}</Text>
+      </Flex>
+      <Box h={large ? "12px" : "8px"} bg={level.track} borderRadius="full" overflow="hidden" role="img" aria-label={left ? `${sold}% sold` : "Sold out"}>
+        <Box h="100%" w={`${width}%`} borderRadius="full" bg={level.fill} position="relative" overflow="hidden" transition="width 1.4s cubic-bezier(.2,.8,.2,1), background .6s">
+          {left > 0 && <Box position="absolute" inset={0} w="35%" bg="linear-gradient(90deg,transparent,rgba(255,255,255,.65),transparent)" animation={`${shimmer} 2.6s ease-in-out infinite`} />}
+        </Box>
+      </Box>
+    </Box>
+  );
+}
+
 const TIER_STYLES = [
   { bg: "navy.100", color: "navy.700" },
   { bgGradient: "linear(to-r, #f7dc85, #e0a93a)", color: "#3d2700" },
@@ -126,8 +171,9 @@ export function FromPrice({ event }) {
 export function EventCard({ event, to, sample, footer }) {
   const body = (
     <Stack as="article" h="100%" spacing={0} bg="white" border="1px solid" borderColor="navy.100" borderRadius="16px" overflow="hidden"
-      transition="border-color .15s, box-shadow .15s" _hover={to ? { borderColor: "brand.400", boxShadow: "md" } : undefined}>
-      <EventArt event={event} h="190px" />
+      transition="transform .25s, border-color .25s, box-shadow .25s" sx={{ "& [data-art]": { transition: "transform .6s" } }}
+      _hover={to ? { borderColor: "brand.400", boxShadow: "0 18px 40px -18px rgba(10,23,40,.45)", transform: "translateY(-4px)", "& [data-art]": { transform: "scale(1.06)" } } : undefined}>
+      <Box overflow="hidden"><EventArt event={event} h="190px" data-art /></Box>
       <Stack p={5} spacing={2} flex="1">
         <HStack justify="space-between" align="flex-start">
           {sample ? <Pill colorScheme="orange">Sample event</Pill> : <StageBadge event={event} />}
@@ -138,7 +184,7 @@ export function EventCard({ event, to, sample, footer }) {
         <Text fontSize="sm" color="navy.500">{formatDate(event.startsAt)}</Text>
         <Text fontSize="sm" color="navy.500" noOfLines={1}>{event.place || event.venue || "Venue not announced"}</Text>
         {footer || (!sample && (
-          <Text fontSize="sm" fontWeight={600} mt="auto" pt={2}>{event.left} of {event.supply} tickets left</Text>
+          <Box mt="auto" pt={3}>{event.onSale ? <Availability left={event.left} supply={event.supply} /> : <Text fontSize="sm" color="navy.500">Ticket sales are closed.</Text>}</Box>
         ))}
       </Stack>
     </Stack>

@@ -8,7 +8,8 @@ import { errorMessage, isUserRejection, loadEvents, readProvider, tokenContract 
 const Context = createContext(null);
 export const useChainPass = () => useContext(Context);
 
-const REFRESH_MS = 15000;
+// Often enough for three phones to follow each other during a demo
+const REFRESH_MS = 8000;
 const wallet = () => window.ethereum;
 
 // The public endpoint can be a block behind the wallet. The transaction is already
@@ -32,12 +33,22 @@ export function ChainPassProvider({ children }) {
   const [serverDown, setServerDown] = useState(false);
   const [rate, setRate] = useState(null);
   const [balance, setBalance] = useState(null);
+  const [walletHelp, setWalletHelp] = useState(false);
+  // Some wallet apps add themselves to the page a moment after it loads
+  const [walletFound, setWalletFound] = useState(Boolean(wallet()));
   const latestLoad = useRef(0);
 
   // --- Wallet -------------------------------------------------------------
 
   useEffect(() => {
-    if (!wallet()) return undefined;
+    if (walletFound) return undefined;
+    const onFound = () => setWalletFound(Boolean(wallet()));
+    window.addEventListener("ethereum#initialized", onFound, { once: true });
+    return () => window.removeEventListener("ethereum#initialized", onFound);
+  }, [walletFound]);
+
+  useEffect(() => {
+    if (!walletFound) return undefined;
     const onAccounts = ([next]) => setAccount(next ? ethers.utils.getAddress(next) : null);
     const onChain = (id) => setWalletChainId(Number(id));
     // Restores a connection the user already approved, without a popup
@@ -49,7 +60,7 @@ export function ChainPassProvider({ children }) {
       wallet().removeListener?.("accountsChanged", onAccounts);
       wallet().removeListener?.("chainChanged", onChain);
     };
-  }, []);
+  }, [walletFound]);
 
   const switchNetwork = useCallback(async () => {
     try {
@@ -90,13 +101,7 @@ export function ChainPassProvider({ children }) {
   const connect = useCallback(
     async ({ chooseAccount = false } = {}) => {
       if (!wallet()) {
-        toast({
-          title: "No wallet found",
-          description: "Install MetaMask in this browser, then try again.",
-          status: "warning",
-          duration: 9000,
-          isClosable: true,
-        });
+        setWalletHelp(true);
         return;
       }
       setConnecting(true);
@@ -113,7 +118,7 @@ export function ChainPassProvider({ children }) {
         setConnecting(false);
       }
     },
-    [showError, switchNetwork, toast]
+    [showError, switchNetwork]
   );
 
   const getSigner = useCallback(async () => {
@@ -159,9 +164,10 @@ export function ChainPassProvider({ children }) {
   // --- Transactions -------------------------------------------------------
 
   // Reports success only after the transaction is confirmed. Returns the receipt, or null on failure.
-  const transact = useCallback(
-    async (label, send, { onError } = {}) => {
-      const id = toast({ title: label, description: "Confirm in your wallet.", status: "loading", duration: null });
+  // start() sends the transaction and returns { hash, wait }.
+  const follow = useCallback(
+    async (label, description, start, { onError } = {}) => {
+      const id = toast({ title: label, description, status: "loading", duration: null });
       const link = (hash) =>
         explorerTx(hash) && (
           <Link href={explorerTx(hash)} isExternal textDecoration="underline">
@@ -170,7 +176,7 @@ export function ChainPassProvider({ children }) {
         );
       let hash = null;
       try {
-        const tx = await send(await getSigner());
+        const tx = await start();
         hash = tx.hash;
         toast.update(id, {
           title: `${label}: waiting for confirmation`,
@@ -197,7 +203,23 @@ export function ChainPassProvider({ children }) {
         return null;
       }
     },
-    [getSigner, refresh, showError, toast]
+    [refresh, showError, toast]
+  );
+  /** A transaction from the connected wallet */
+  const transact = useCallback((label, send, options) => follow(label, "Confirm in your wallet.", async () => send(await getSigner()), options), [follow, getSigner]);
+  /** An admin action. The ChainPass server sends the transaction and answers with its hash. */
+  const transactOnServer = useCallback(
+    (label, path, body) =>
+      follow(label, "Sending from the ChainPass server wallet.", async () => {
+        const { hash } = await api.post(path, body);
+        const wait = async () => {
+          const receipt = await readProvider.waitForTransaction(hash, 1, 180000);
+          if (receipt.status !== 1) throw new Error("The contract refused this transaction.");
+          return receipt;
+        };
+        return { hash, wait };
+      }),
+    [follow]
   );
 
   const value = useMemo(
@@ -209,6 +231,9 @@ export function ChainPassProvider({ children }) {
       wrongNetwork: Boolean(account) && walletChainId !== null && walletChainId !== CHAIN_ID,
       getSigner,
       transact,
+      transactOnServer,
+      walletHelp,
+      closeWalletHelp: () => setWalletHelp(false),
       showError,
       events,
       loadError,
@@ -218,7 +243,7 @@ export function ChainPassProvider({ children }) {
       refresh,
       version,
     }),
-    [account, connecting, connect, switchNetwork, walletChainId, getSigner, transact, showError, events, loadError, serverDown, rate, balance, refresh, version]
+    [account, connecting, connect, switchNetwork, walletChainId, getSigner, transact, transactOnServer, walletHelp, showError, events, loadError, serverDown, rate, balance, refresh, version]
   );
 
   return <Context.Provider value={value}>{children}</Context.Provider>;

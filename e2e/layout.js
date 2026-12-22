@@ -1,5 +1,5 @@
 // Every page at desktop, tablet and phone width. Run after flow.js, which creates the events
-const { chromium, rpc, check, user, go, connect, errors, OUT, fails } = require("./lib");
+const { adminSignIn, chromium, rpc, check, user, go, connect, errors, OUT, fails } = require("./lib");
 (async () => {
   const A = await rpc("eth_accounts");
   const b = await chromium.launch({ channel: "chrome" });
@@ -19,9 +19,7 @@ const { chromium, rpc, check, user, go, connect, errors, OUT, fails } = require(
       await org.getByLabel("Password").fill("long enough password");
       await org.getByRole("button", { name: "Sign in" }).click();
       await org.locator("article").first().waitFor();
-      await go(admin, "/admin");
-      await connect(admin);
-      await admin.getByRole("button", { name: /Sign in as/ }).click();
+      await adminSignIn(admin);
       await admin.locator("article").first().waitFor();
       for (const [page, url, name] of [
         [guest, "/", "landing"],
@@ -31,6 +29,7 @@ const { chromium, rpc, check, user, go, connect, errors, OUT, fails } = require(
         [guest, "/organizer", "organizer-signin"],
         [guest, "/gate", "gate"],
         [guest, "/nope", "404"],
+        [guest, "/admin", "admin-signin"],
         [guest, "/collection", "collection"],
         [org, "/tickets", "tickets"],
         [org, "/tickets/1000002", "ticket"],
@@ -42,7 +41,7 @@ const { chromium, rpc, check, user, go, connect, errors, OUT, fails } = require(
         [admin, "/admin/events/1", "admin-event"],
       ]) {
         await go(page, url);
-        await page.waitForTimeout(700);
+        await page.waitForTimeout(1200);
         // Wait for pictures, so the screenshots show them
         await page.waitForFunction(() => !document.querySelector("[data-picture=loading]"), null, { timeout: 15000 });
         const [width, screen, headings] = await page.evaluate(() => [

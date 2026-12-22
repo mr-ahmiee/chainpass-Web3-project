@@ -65,6 +65,26 @@ const connect = async (p) => {
   await p.locator("header").getByRole("button", { name: "Connect wallet" }).click();
   await p.locator("header").getByRole("button", { name: /0x/i }).waitFor();
 };
+// Made up for these tests. The real account is set in .env.
+const ADMIN = { email: "admin@chainpass.test", password: "browser test password" };
+const adminSignIn = async (p) => {
+  await go(p, "/admin");
+  await p.getByLabel("Email").fill(ADMIN.email);
+  await p.getByLabel("Password").fill(ADMIN.password);
+  await p.getByRole("button", { name: "Sign in" }).click();
+  await p.getByRole("button", { name: "Sign out" }).waitFor();
+};
+/** Presses the visible buy button and returns the new token IDs shown in the success window */
+const buyTickets = async (p) => {
+  await p.locator("button:visible", { hasText: /^Buy (ticket|\d+ tickets)$/ }).click();
+  const won = p.locator("[data-minted]");
+  await won.waitFor();
+  await won.locator("[data-picture]").first().waitFor();
+  const ids = await won.locator("img").evaluateAll((l) => l.map((i) => Number(/tickets\/(\d+)/.exec(i.src)[1])));
+  await won.getByRole("button", { name: "Close" }).click();
+  await won.waitFor({ state: "detached" });
+  return ids;
+};
 const done = (p, label) =>
   p
     .getByText(label + ": confirmed")
@@ -111,6 +131,9 @@ module.exports = {
   go,
   connect,
   done,
+  ADMIN,
+  adminSignIn,
+  buyTickets,
   cam,
   camBrowser,
   errors,

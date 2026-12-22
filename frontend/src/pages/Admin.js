@@ -1,10 +1,14 @@
 import { useState } from "react";
-import { Box, Button, Flex, Heading, HStack, Input, Select, SimpleGrid, Stack, Text } from "@chakra-ui/react";
+import { Box, Button, Flex, Heading, HStack, Input, Select, SimpleGrid, Stack, Td, Text, Tr } from "@chakra-ui/react";
+import { ethers } from "ethers";
+import Activity from "../components/Activity";
 import { DesignArt } from "../components/Art";
 import AdminOnly from "../components/AdminSignIn";
-import { Address, Card, Confirm, EmptyState, EventCard, Field, Notice, Page, Price, Ready, Row } from "../components/ui";
+import { Address, Card, Confirm, DataTable, EmptyState, EventCard, Field, Notice, Page, Price, Ready, Row, Stat, TxLink } from "../components/ui";
+import { CHAIN } from "../config";
 import { useChainPass } from "../context/ChainPass";
 import { useLive } from "../context/useEvent";
+import { useSession } from "../context/useSession";
 import { api } from "../lib/api";
 import { TIERS, clock, formatDate, formatDuration, percent, ticketsContract } from "../lib/chain";
 import { formatUsdt } from "../lib/money";
@@ -19,7 +23,7 @@ async function loadRules() {
 }
 
 function Request({ request, rules, reload }) {
-  const { transact, showError } = useChainPass();
+  const { transactOnServer, showError } = useChainPass();
   const [dialog, setDialog] = useState(null);
   const [text, setText] = useState("");
   const [window, setWindow] = useState(String(3 * DAY));
@@ -31,9 +35,7 @@ function Request({ request, rules, reload }) {
 
   const approve = async () => {
     setBusy(true);
-    await transact("Approve event", (signer) =>
-      ticketsContract(signer).createTieredEvent(
-        { ...terms, payout: request.payout, disputeWindow: Number(window), detailsHash: request.detailsHash }, terms.tiers.map((t) => ({ ...t, sold: 0 })), true));
+    await transactOnServer("Approve event", `/admin/requests/${request.id}/approve`, { disputeWindow: Number(window) });
     await reload();
     setBusy(false);
   };
@@ -69,14 +71,14 @@ function Request({ request, rules, reload }) {
       </Box>
       {late && <Box mt={3}><Notice status="warning">Check-in time has passed, so this can no longer be approved.</Notice></Box>}
       <HStack mt={4} flexWrap="wrap">
-        {request.payoutProof ? <Button isDisabled={!rules || late} isLoading={busy} onClick={() => ask("approve")}>Approve</Button>
+        {request.payoutProof ? <Button isDisabled={!rules || late} isLoading={busy || request.approving} loadingText="Approving" onClick={() => ask("approve")}>Approve</Button>
           : <Button variant="outline" isLoading={busy} onClick={() => ask("payout")}>Confirm payout address</Button>}
         <Button variant="ghost" colorScheme="red" isDisabled={busy} onClick={() => ask("reject")}>Reject</Button>
       </HStack>
       {dialog === "approve" && (
         <Confirm title={`Approve ${details.name}?`} confirm="Approve and open sales" onClose={close} onConfirm={approve}>
           <Text mb={4}>
-            Your wallet sends one transaction and you pay its network fee. The platform fee is {percent(rules.feeBps)} of ticket sales and {percent(rules.resaleFeeBps)} of resales. Prices, times and the payout address are then fixed.
+            The ChainPass server wallet sends one transaction and pays its network fee. The platform fee is {percent(rules.feeBps)} of ticket sales and {percent(rules.resaleFeeBps)} of resales. Prices, times and the payout address are then fixed.
           </Text>
           <Field label="Time for problem reports before payout">
             <Select value={window} onChange={(e) => setWindow(e.target.value)}>
@@ -101,15 +103,69 @@ function Request({ request, rules, reload }) {
   );
 }
 
+/** The wallet that sends the admin's transactions. Its key stays on the server. */
+function ServerWallet({ operator }) {
+  if (!operator) return <Notice status="warning">The server wallet is not set up, so events cannot be approved or settled. See docs/ADMIN_SECURITY.md.</Notice>;
+  const balance = Number(operator.balance);
+  return (
+    <Stack spacing={3}>
+      {balance < 0.002 && <Notice status="warning">The server wallet is almost out of test ETH. Send it some {CHAIN.name} test ETH, or admin actions will fail.</Notice>}
+      {!(operator.isManager && operator.isSettler) && <Notice status="warning">The server wallet is missing a role in the contract, so some actions will be refused.</Notice>}
+      <Text fontSize="sm" color="navy.500">Admin actions are sent by the server wallet <Address value={operator.address} />, which has {balance.toFixed(4)} test ETH for network fees.</Text>
+    </Stack>
+  );
+}
+
+function AuditLog() {
+  const { data, error } = useSession("/admin/audit");
+  const { events } = useChainPass();
+  const name = (id) => events?.find((e) => e.id === id)?.name || `Event #${id}`;
+  return (
+    <Card>
+      <Heading as="h2" size="md" mb={1}>Audit history</Heading>
+      <Text color="navy.500" mb={4}>Every sign-in and admin action, kept by the server. Newest first.</Text>
+      {error && <Notice status="error">{error}</Notice>}
+      {data && (
+        <DataTable head={["Time", "Action", "About", "By", "Transaction"]}>
+          {data.audit.map((a) => (
+            <Tr key={a.id}>
+              <Td>{formatDate(a.at)}</Td><Td textTransform="capitalize">{a.action}</Td><Td whiteSpace="normal" minW="220px">{[a.eventId && name(a.eventId), a.detail].filter(Boolean).join(": ")}</Td><Td>{a.actor}</Td><Td><TxLink hash={a.txHash} /></Td>
+            </Tr>
+          ))}
+        </DataTable>
+      )}
+    </Card>
+  );
+}
+
 function Dashboard({ session }) {
   const { events } = useChainPass();
   const { data: rules } = useLive(loadRules, "rules");
   const { data, error, reload } = session;
   const pending = data.requests.filter((r) => r.status === "pending");
+  const sum = (key) => events.reduce((total, e) => total.add(e[key]), ethers.constants.Zero);
+  const count = (key) => events.reduce((total, e) => total + e[key], 0);
+  const signOut = async () => {
+    await api.post("/admin/logout").catch(() => {});
+    reload();
+  };
   const byEvent = new Map(data.requests.filter((r) => r.eventId).map((r) => [r.eventId, r]));
   return (
     <Stack spacing={10}>
       {error && <Notice status="error">{error}</Notice>}
+      <Box>
+        <Flex justify="space-between" align="center" gap={3} mb={4} flexWrap="wrap">
+          <Text>Signed in as <Text as="span" fontWeight={700}>{data.email}</Text></Text>
+          <Button size="sm" variant="outline" onClick={signOut}>Sign out</Button>
+        </Flex>
+        <SimpleGrid columns={{ base: 2, lg: 4 }} spacing={4} mb={4}>
+          <Stat label="NFT tickets sold" value={count("sold")} note={`In ${events.length} ${events.length === 1 ? "event" : "events"}`} />
+          <Stat label="Held in escrow" value={formatUsdt(sum("escrow"))} />
+          <Stat label="Resales" value={count("resaleCount")} note={formatUsdt(sum("resaleVolume"))} />
+          <Stat label="Checked in" value={data.requests.reduce((n, r) => n + r.checkedIn, 0)} />
+        </SimpleGrid>
+        <ServerWallet operator={data.operator} />
+      </Box>
       <Box>
         <Heading as="h2" size="md" mb={4}>Waiting for approval</Heading>
         {pending.length ? <SimpleGrid columns={{ base: 1, lg: 2 }} spacing={6}>{pending.map((r) => <Request key={r.id} request={r} rules={rules} reload={reload} />)}</SimpleGrid>
@@ -125,6 +181,7 @@ function Dashboard({ session }) {
                 <EventCard key={e.id} event={e} to={`/admin/events/${e.id}`}
                   footer={
                     <Flex mt="auto" pt={2} gap={3} fontSize="sm" fontWeight={600} flexWrap="wrap">
+                      <Text>{e.sold} of {e.supply} sold</Text>
                       <Text>{formatUsdt(e.escrow)} in escrow</Text>
                       {reports > 0 && <Text color="red.700">{reports} {reports === 1 ? "problem" : "problems"} reported</Text>}
                     </Flex>
@@ -134,6 +191,11 @@ function Dashboard({ session }) {
           </SimpleGrid>
         )}
       </Box>
+      <Box>
+        <Heading as="h2" size="md" mb={4}>Latest sales and resales</Heading>
+        <Activity limit={8} />
+      </Box>
+      <AuditLog />
     </Stack>
   );
 }

@@ -1,8 +1,11 @@
 // Browser tests on a private local chain: node e2e/run.js
+// HOSTED=1 runs them against a stand-in for Vercel with PostgreSQL (e2e/hosted.js).
 // Needs Google Chrome and ffmpeg (for the simulated camera). Uses ports 8546, 8090 and 8091.
 const { spawn, execSync } = require("child_process");
 const fs = require("fs");
 const path = require("path");
+const { hashPassword } = require("../server/auth");
+const { ADMIN } = require("./lib");
 
 const ROOT = path.join(__dirname, "..");
 const OUTPUT = path.join(__dirname, "output");
@@ -15,7 +18,7 @@ const start = (args, env = {}) =>
   children.push(
     spawn(process.execPath, args, {
       cwd: ROOT,
-      stdio: ["ignore", "ignore", "inherit"],
+      stdio: ["pipe", "ignore", "inherit"],
       env: { ...process.env, ...env },
     }),
   );
@@ -74,10 +77,13 @@ async function waitFor(url, options) {
       REACT_APP_TOKEN: token,
     },
   };
-  if (!keep) run("npx react-scripts build", build);
+  if (!keep) {
+    run("node frontend/scripts/copy-segmentation.js");
+    run("npx react-scripts build", build);
+  }
   // The server reaches the blockchain through a proxy, so a test can cut only that connection
   start(["e2e/proxy.js", "8091", RPC]);
-  start(["server/index.js"], {
+  start([process.env.HOSTED === "1" ? "e2e/hosted.js" : "server/index.js"], {
     CHAIN_ID: "31337",
     PORT: "8090",
     RPC_URL: "http://127.0.0.1:8091",
@@ -88,11 +94,15 @@ async function waitFor(url, options) {
     ART_DIR: path.join(OUTPUT, "art"),
     PINATA_JWT: "",
     FIXED_PKR_RATE: "280",
+    ADMIN_EMAIL: ADMIN.email,
+    ADMIN_PASSWORD_HASH: await hashPassword(ADMIN.password),
+    DATABASE_URL: "",
+    POSTGRES_URL: "",
   });
   await waitFor("http://localhost:8090/api/status");
   run("node e2e/flow.js");
-  // These two do not depend on each other
-  const finished = ["e2e/art.js", "e2e/layout.js"].map(
+  // These do not depend on each other
+  const finished = ["e2e/art.js", "e2e/layout.js", "e2e/phones.js"].map(
     (file) =>
       new Promise((resolve) => {
         const child = spawn(process.execPath, [file], { cwd: ROOT, stdio: "inherit" });
@@ -107,4 +117,9 @@ async function waitFor(url, options) {
     console.error(error.message);
     process.exitCode = 1;
   })
-  .finally(() => children.forEach((child) => child.kill()));
+  .finally(async () => {
+    // Closing the input first lets the database stop cleanly
+    children.forEach((child) => child.stdin?.end());
+    if (process.env.HOSTED === "1") await new Promise((resolve) => setTimeout(resolve, 3000));
+    children.forEach((child) => child.kill());
+  });

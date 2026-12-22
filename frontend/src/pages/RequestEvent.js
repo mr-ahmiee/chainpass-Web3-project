@@ -13,7 +13,7 @@ import { errorMessage } from "../lib/chain";
 import { formatPkr, parseUsdt } from "../lib/money";
 
 const EMPTY = {
-  name: "", artist: "", description: "", venue: "", city: "", theme: "stage", poster: null, allowed: false, startsAt: "", checkInAt: "", endsAt: "", price: "", supply: "",
+  name: "", artist: "", description: "", venue: "", city: "", theme: "stage", poster: null, look: "photo", cutout: false, allowed: false, startsAt: "", checkInAt: "", endsAt: "", price: "", supply: "",
   vip: false, vipPrice: "", vipSupply: "", platinum: false, platinumPrice: "", platinumSupply: "",
   canBeResold: true, minResalePrice: "", maxResalePrice: "", royalty: "5", payout: "",
 };
@@ -88,11 +88,11 @@ function Form() {
     if (Object.keys(errors).length) return;
     setBusy(true);
     setFailure(null);
-    const { name, artist, description, venue, city, theme, poster, canBeResold, payout } = values;
+    const { name, artist, description, venue, city, theme, poster, look, cutout, canBeResold, payout } = values;
     const units = (key) => parseUsdt(values[key]).toString();
     try {
       await api.post("/organizer/requests", {
-        name, artist, description, venue, city, theme, poster, timeZone: TIME_ZONE, payout: payout.trim(), canBeResold,
+        name, artist, description, venue, city, theme, poster, look, cutout, timeZone: TIME_ZONE, payout: payout.trim(), canBeResold,
         startsAt: toSeconds(values.startsAt), checkInAt: toSeconds(values.checkInAt), endsAt: toSeconds(values.endsAt),
         price: units("price"), supply: whole(values.supply),
         tiers: extraTypes(values).map((type) => ({ price: units(`${type}Price`), supply: whole(values[`${type}Supply`]) })),
@@ -126,7 +126,7 @@ function Form() {
           </SimpleGrid>
         </Stack>
       </Card>
-      <ArtworkEditor theme={values.theme} poster={values.poster} allowed={values.allowed} error={shown.allowed}
+      <ArtworkEditor theme={values.theme} poster={values.poster} look={values.look} cutout={values.cutout} allowed={values.allowed} error={shown.allowed}
         details={{ name: values.name, artist: values.artist, venue: values.venue, city: values.city, timeZone: TIME_ZONE, startsAt: values.startsAt ? toSeconds(values.startsAt) : 0 }}
         onChange={(change) => setValues((old) => ({ ...old, ...change }))} />
       <Card>

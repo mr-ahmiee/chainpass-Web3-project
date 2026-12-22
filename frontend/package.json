@@ -13,10 +13,13 @@
   },
   "devDependencies": {
     "@chakra-ui/react": "^2.8.1",
+    "@mediapipe/selfie_segmentation": "0.1.1675465747",
     "react-scripts": "5.0.1"
   },
   "scripts": {
+    "prestart": "node scripts/copy-segmentation.js",
     "start": "react-scripts start",
+    "prebuild": "node scripts/copy-segmentation.js",
     "build": "react-scripts build",
     "eject": "react-scripts eject"
   },

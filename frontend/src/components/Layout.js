@@ -9,6 +9,7 @@ import { shortAddress } from "../lib/chain";
 import { formatUsdt } from "../lib/money";
 import { useGetTestMoney } from "./PayButton";
 import { Logo } from "./ui";
+import WalletHelp from "./WalletHelp";
 
 const LINKS = [
   ["/events", "Events"], ["/resale", "Resale"], ["/tickets", "My tickets"], ["/collection", "Collection"], ["/organizer", "Organizer"], ["/gate", "Gate staff"],
@@ -90,6 +91,7 @@ export default function Layout({ children }) {
       {events && loadError && <Banner>Live updates paused, so figures may be out of date. {loadError}</Banner>}
       {serverDown && !loadError && <Banner>The ChainPass server is offline. Event details, resale and check-in are unavailable. Tickets and refunds still work.</Banner>}
       <Box as="main" id="main" flex="1">{children}</Box>
+      <WalletHelp />
       <Box as="footer" bg="navy.900" color="navy.200" mt={12}>
         <Container maxW="1160px" px={{ base: 4, md: 8 }} py={10}>
           <Flex justify="space-between" gap={8} direction={{ base: "column", md: "row" }}>

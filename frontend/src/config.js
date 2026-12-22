@@ -29,5 +29,8 @@ export const TOKEN = { symbol: "mUSDT", decimals: 6 };
 
 export const IS_DEPLOYED = Boolean(ADDRESSES.tickets && ADDRESSES.token);
 
+/** Opens this page inside the MetaMask app, which is how phones connect */
+export const metamaskAppLink = () => `https://link.metamask.io/dapp/${window.location.host}${window.location.pathname}`;
+
 export const explorerTx = (hash) => (CHAIN.explorer ? `${CHAIN.explorer}/tx/${hash}` : null);
 export const explorerAddress = (address) => (CHAIN.explorer ? `${CHAIN.explorer}/address/${address}` : null);

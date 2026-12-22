@@ -21,6 +21,9 @@ const theme = extendTheme(
       global: {
         body: { bg: "#f6f8fb", color: "navy.800" },
         "*::placeholder": { color: "navy.300" },
+        "@media (prefers-reduced-motion: reduce)": {
+          "*, *::before, *::after": { animationDuration: "0.01ms !important", animationIterationCount: "1 !important", transitionDuration: "0.01ms !important" },
+        },
       },
     },
     components: {

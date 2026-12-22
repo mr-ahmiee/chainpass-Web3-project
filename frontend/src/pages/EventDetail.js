@@ -1,31 +1,33 @@
 import { useState } from "react";
-import { Box, Button, Divider, Flex, Grid, Heading, Link, Radio, RadioGroup, SimpleGrid, Stack, Text } from "@chakra-ui/react";
+import { Box, Button, Divider, Flex, Grid, Heading, HStack, IconButton, Radio, RadioGroup, SimpleGrid, Stack, Text } from "@chakra-ui/react";
 import { Link as RouterLink } from "react-router-dom";
 import { DesignArt, EventArt } from "../components/Art";
+import MintSuccess from "../components/MintSuccess";
 import PayButton, { useGetTestMoney } from "../components/PayButton";
 import ResaleList from "../components/ResaleList";
-import { Address, Card, EmptyState, Notice, Price, RateNote, Ready, Row, StageBadge } from "../components/ui";
-import { ADDRESSES, explorerTx } from "../config";
+import { Address, Availability, Card, EmptyState, Notice, Price, RateNote, Ready, Row, StageBadge, TxLink } from "../components/ui";
+import { ADDRESSES } from "../config";
 import { useChainPass } from "../context/ChainPass";
 import { useEvent } from "../context/useEvent";
 import { useListings } from "../context/useListings";
-import { STATE, formatDate, formatDuration, percent, resaleLimits, sameAddress, ticketNumber, ticketsContract } from "../lib/chain";
+import { STATE, formatDate, formatDuration, percent, resaleLimits, sameAddress, ticketsContract } from "../lib/chain";
 import { formatUsdt } from "../lib/money";
 
-function ticketFrom(receipt) {
+const MAX_AT_ONCE = 10;
+
+/** Token IDs of the tickets created by a purchase, read from the transaction itself */
+function ticketsFrom(receipt) {
   const contract = ticketsContract();
-  for (const log of receipt.logs) {
-    if (!sameAddress(log.address, ADDRESSES.tickets)) continue;
-    const { name, args } = contract.interface.parseLog(log);
-    if (name === "TicketPurchased") return args.ticketId.toNumber();
-  }
-  return null;
+  return receipt.logs.filter((log) => sameAddress(log.address, ADDRESSES.tickets)).map((log) => contract.interface.parseLog(log))
+    .filter(({ name }) => name === "TicketPurchased").map(({ args }) => args.ticketId.toNumber());
 }
 
 function BuyBox({ event }) {
   const { account, balance } = useChainPass();
   const getTestMoney = useGetTestMoney();
   const [bought, setBought] = useState(null);
+  const [celebrating, setCelebrating] = useState(false);
+  const [wanted, setWanted] = useState(1);
   const [chosen, setChosen] = useState(() => Math.max(0, event.tiers.findIndex((t) => t.left > 0)));
   const tier = event.tiers[chosen];
   const several = event.tiers.length > 1;
@@ -38,7 +40,10 @@ function BuyBox({ event }) {
     [STATE.SETTLED]: "This event has ended.",
   }[event.state] || (!event.onSale ? "This event has ended." : event.left === 0 ? "All tickets are sold. Check resale tickets below." : null);
   const soldOut = !closed && tier.left === 0;
-  const short = account && balance && balance.lt(tier.price);
+  const most = Math.max(1, Math.min(MAX_AT_ONCE, tier.left));
+  const quantity = Math.min(wanted, most);
+  const total = tier.price.mul(quantity);
+  const short = account && balance && balance.lt(total);
 
   return (
     <Card>
@@ -50,7 +55,7 @@ function BuyBox({ event }) {
               <Flex as="label" key={t.name} align="center" gap={3} border="2px solid" borderColor={i === chosen ? "brand.500" : "navy.100"} borderRadius="12px" px={3} py={2.5} cursor={t.left ? "pointer" : "not-allowed"}>
                 <Radio value={String(i)} isDisabled={!t.left} />
                 <Text fontWeight={700} flex="1">{t.name}</Text>
-                <Text fontSize="sm" color="navy.600">{t.left ? `${formatUsdt(t.price)}, ${t.left} left` : "Sold out"}</Text>
+                <Text fontSize="sm" color="navy.600">{t.left ? formatUsdt(t.price) : "Sold out"}</Text>
               </Flex>
             ))}
           </Stack>
@@ -59,15 +64,29 @@ function BuyBox({ event }) {
       <Text color="navy.500" fontSize="sm" fontWeight={600}>{several ? `${tier.name} ticket price` : "Ticket price"}</Text>
       <Price value={tier.price} size="lg" />
       <Box mt={2}><RateNote /></Box>
-      <Text mt={2} fontSize="sm" color="navy.500">Your wallet adds a small network fee in test ETH.</Text>
       <Divider my={4} />
-      <Text fontWeight={600} mb={4}>{event.left} of {event.supply} tickets left</Text>
+      {event.onSale && <Box mb={5}><Availability left={tier.left} supply={tier.supply} large /></Box>}
+      {!closed && !soldOut && (
+        <Box mb={5}>
+          <Flex justify="space-between" align="center" mb={3}>
+            <Text fontWeight={700}>How many</Text>
+            <HStack>
+              <IconButton size="sm" variant="outline" aria-label="One ticket fewer" icon={<Text as="span" fontSize="lg">−</Text>} isDisabled={quantity <= 1} onClick={() => setWanted(quantity - 1)} />
+              <Text minW="28px" textAlign="center" fontWeight={800} aria-live="polite" data-quantity={quantity}>{quantity}</Text>
+              <IconButton size="sm" variant="outline" aria-label="One ticket more" icon={<Text as="span" fontSize="lg">+</Text>} isDisabled={quantity >= most} onClick={() => setWanted(quantity + 1)} />
+            </HStack>
+          </Flex>
+          <Box bg="navy.50" borderRadius="12px" px={4} py={2} fontSize="sm" as="dl">
+            <Row label={`${quantity} × ${tier.name}`}>{formatUsdt(total)}</Row>
+            <Row label="NFTs you receive">{quantity}</Row>
+            <Row label="Network fee">Small, in test ETH</Row>
+          </Box>
+        </Box>
+      )}
       {bought && (
         <Box mb={4}>
           <Notice status="success">
-            Ticket #{ticketNumber(bought.id)} is yours.{" "}
-            <Link as={RouterLink} to={`/tickets/${bought.id}`} textDecoration="underline">View your ticket</Link>
-            {explorerTx(bought.hash) && <>{" or "}<Link href={explorerTx(bought.hash)} isExternal textDecoration="underline">see it on Etherscan</Link></>}.
+            {bought.ids.length === 1 ? "Your ticket is" : `Your ${bought.ids.length} tickets are`} in your wallet. Transaction <TxLink hash={bought.hash} />
           </Notice>
         </Box>
       )}
@@ -77,12 +96,13 @@ function BuyBox({ event }) {
           <Button w="100%" size="lg" onClick={getTestMoney}>Get 1,000 test mUSDT</Button>
         </Stack>
       ) : (
-        <PayButton w="100%" size="lg" label="Buy ticket" price={tier.price}
-          call={(contract, permit) => (permit ? contract.purchaseTierWithPermit(event.id, chosen, permit) : contract.purchaseTier(event.id, chosen))}
-          onPaid={(receipt) => setBought({ id: ticketFrom(receipt), hash: receipt.transactionHash })}>
-          {bought ? "Buy another" : "Buy ticket"}
+        <PayButton w="100%" size="lg" label={quantity === 1 ? "Buy ticket" : `Buy ${quantity} tickets`} price={total}
+          call={(contract, permit) => (permit ? contract.purchaseTicketsWithPermit(event.id, chosen, quantity, permit) : contract.purchaseTickets(event.id, chosen, quantity))}
+          onPaid={(receipt) => { setBought({ ids: ticketsFrom(receipt), tier: chosen, hash: receipt.transactionHash }); setCelebrating(true); setWanted(1); }}>
+          {quantity === 1 ? "Buy ticket" : `Buy ${quantity} tickets`}
         </PayButton>
       )}
+      {celebrating && bought.ids.length > 0 && <MintSuccess event={event} {...bought} onClose={() => setCelebrating(false)} />}
     </Card>
   );
 }
@@ -92,7 +112,7 @@ function Designs({ event }) {
   return (
     <Box>
       <Heading as="h2" size="md" mb={1}>Your NFT ticket</Heading>
-      <Text color="navy.500" mb={4}>Every ticket sold is drawn with its own number.</Text>
+      <Text color="navy.500" mb={4}>Every ticket sold gets its own serial number, colours and seal.</Text>
       <SimpleGrid columns={event.tiers.length === 1 ? 1 : { base: 2, md: 3 }} spacing={4} maxW={event.tiers.length === 1 ? "340px" : undefined}>
         {event.tiers.map((t, i) => <DesignArt key={t.name} event={event} tier={i} />)}
       </SimpleGrid>

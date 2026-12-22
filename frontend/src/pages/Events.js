@@ -9,21 +9,24 @@ export default function Events() {
   const { events } = useChainPass();
   const [search, setSearch] = useState("");
   const [show, setShow] = useState("sale");
+  const [city, setCity] = useState("");
+  const cities = [...new Set((events || []).map((e) => e.city).filter(Boolean))].sort();
 
   const text = search.trim().toLowerCase();
   const visible = (events || [])
     .filter((e) => e.state !== STATE.DRAFT)
     .filter((e) => show === "all" || e.onSale)
-    .filter((e) => `${e.name} ${e.venue}`.toLowerCase().includes(text))
+    .filter((e) => !city || e.city === city)
+    .filter((e) => `${e.name} ${e.artist} ${e.place}`.toLowerCase().includes(text))
     .sort((a, b) => a.startsAt - b.startsAt);
 
   return (
-    <Page title="Events" intro="Prices are in USDT. Tickets left are read live from the blockchain.">
+    <Page title="Events" intro="Prices are in test USDT. Remaining tickets are read live from the blockchain.">
       <Ready>
         <Flex gap={4} mb={8} direction={{ base: "column", sm: "row" }}>
           <FormControl maxW={{ sm: "340px" }}>
             <FormLabel>Search</FormLabel>
-            <Input bg="white" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Event or venue" />
+            <Input bg="white" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Event, artist or city" />
           </FormControl>
           <FormControl maxW={{ sm: "200px" }}>
             <FormLabel>Show</FormLabel>
@@ -32,6 +35,15 @@ export default function Events() {
               <option value="all">All events</option>
             </Select>
           </FormControl>
+          {cities.length > 1 && (
+            <FormControl maxW={{ sm: "200px" }}>
+              <FormLabel>City</FormLabel>
+              <Select bg="white" value={city} onChange={(e) => setCity(e.target.value)}>
+                <option value="">All cities</option>
+                {cities.map((c) => <option key={c}>{c}</option>)}
+              </Select>
+            </FormControl>
+          )}
         </Flex>
         {visible.length ? (
           <SimpleGrid columns={{ base: 1, sm: 2, lg: 3 }} spacing={6}>

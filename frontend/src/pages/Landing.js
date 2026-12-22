@@ -1,8 +1,10 @@
 import {
   Accordion, AccordionButton, AccordionIcon, AccordionItem, AccordionPanel, Box, Button, Flex, Grid, Heading, HStack, Image, Link,
-  SimpleGrid, Stack, Text,
+  SimpleGrid, Stack, Table, TableContainer, Tbody, Td, Text, Th, Thead, Tr, keyframes,
 } from "@chakra-ui/react";
 import { Link as RouterLink } from "react-router-dom";
+import Activity, { LiveDot } from "../components/Activity";
+import { DesignArt } from "../components/Art";
 import { EventCard, Loading } from "../components/ui";
 import { IS_DEPLOYED } from "../config";
 import { useChainPass } from "../context/ChainPass";
@@ -54,6 +56,46 @@ const Fact = ({ title, children }) => (
   </Box>
 );
 
+// Each step of the product, and what it writes to the blockchain
+const COSTS = [
+  ["Sign up as an organizer, request an event", "No", "Nobody"],
+  ["Approve, settle or cancel an event", "Yes", "ChainPass"],
+  ["Browse events, connect a wallet", "No", "Nobody"],
+  ["Buy up to 10 tickets", "Yes, one", "Customer"],
+  ["Create ticket artwork", "No", "Nobody"],
+  ["List a ticket for resale", "No, a signature", "Nobody"],
+  ["Buy a resale ticket", "Yes, one", "Buyer"],
+  ["Create an entry QR code", "No, a signature", "Nobody"],
+  ["Scan a QR code at the gate", "No, only a check", "Nobody"],
+  ["Collect a refund", "Yes, one", "Customer"],
+];
+
+const float = keyframes`0%, 100% { translate: 0 0; } 50% { translate: 0 -14px; }`;
+const FAN = [["-9deg", "-22%", "4%", 0], ["8deg", "22%", "4%", 1.3], ["0deg", "0%", "0%", 0.6]];
+
+/** Real ticket designs from the next events, or the drawing when nothing is on sale */
+function Hero() {
+  const { events } = useChainPass();
+  const next = (events || []).filter((e) => e.onSale && e.ref).sort((a, b) => a.startsAt - b.startsAt);
+  if (!next.length) return <Image src="/hero.jpg" alt="Illustration of a concertgoer holding a phone with a ticket QR code outside a venue" borderRadius="20px" w="100%" sx={{ aspectRatio: "16/9" }} objectFit="cover" />;
+  // The best type of up to three events, so the pictures differ
+  const picks = [0, 1, 2].map((i) => next[i % next.length]).map((event, i) => ({ event, tier: Math.max(0, event.tiers.length - 1 - Math.floor(i / next.length)) }));
+  return (
+    <Box position="relative" sx={{ aspectRatio: { base: "1.15", md: "1.25" } }} data-hero="tickets">
+      <Box position="absolute" inset="8%" borderRadius="full" bg="radial-gradient(circle, rgba(82,197,185,.55), rgba(155,107,255,.25) 55%, transparent 72%)" filter="blur(20px)" />
+      {picks.map(({ event, tier }, i) => {
+        const [turn, x, y, delay] = FAN[i];
+        return (
+          <Box key={i} as={RouterLink} to={`/events/${event.id}`} aria-label={event.name} position="absolute" left="20%" top="8%" w="60%" zIndex={i} transform={`translate(${x}, ${y}) rotate(${turn})`}
+            transition="transform .4s" _hover={{ transform: `translate(${x}, ${y}) rotate(0deg) scale(1.05)`, zIndex: 4 }}>
+            <Box animation={`${float} 6s ${delay}s ease-in-out infinite`}><DesignArt event={event} tier={tier} borderRadius="20px" boxShadow="0 30px 60px -20px rgba(0,0,0,.7)" /></Box>
+          </Box>
+        );
+      })}
+    </Box>
+  );
+}
+
 function UpcomingEvents() {
   const { events, loadError } = useChainPass();
   if (IS_DEPLOYED && !events && !loadError) return <Loading />;
@@ -101,7 +143,7 @@ export default function Landing() {
               <Button as={RouterLink} to="/organizer" size="lg" variant="outline" color="white" borderColor="navy.400" _hover={{ bg: "navy.700" }}>Request an event</Button>
             </HStack>
           </Box>
-          <Image src="/hero.jpg" alt="Illustration of a concertgoer holding a phone with a ticket QR code outside a venue" borderRadius="20px" w="100%" />
+          <Hero />
         </Grid>
       </Section>
 
@@ -112,6 +154,15 @@ export default function Landing() {
         </Flex>
         <UpcomingEvents />
       </Section>
+
+      {IS_DEPLOYED && (
+        <Section bg="navy.50">
+          <Title intro="Every sale and resale is a public transaction that anyone can check.">
+            <HStack as="span" display="inline-flex" spacing={4}><LiveDot /><span>Live from the blockchain</span></HStack>
+          </Title>
+          <Box maxW="760px"><Activity /></Box>
+        </Section>
+      )}
 
       <Section bg="white">
         <Title>How ChainPass works</Title>
@@ -170,6 +221,16 @@ export default function Landing() {
           <Fact title="Refunds are covered">Ticket money stays in the contract, so it is there if an event has to be cancelled.</Fact>
         </SimpleGrid>
         <Button as={RouterLink} to="/organizer/new" mt={10} size="lg">Request an event</Button>
+      </Section>
+
+      <Section bg="navy.50">
+        <Title intro="Only steps that move money or tickets are transactions.">What uses the blockchain, and who pays the network fee</Title>
+        <TableContainer bg="white" border="1px solid" borderColor="navy.100" borderRadius="16px" tabIndex={0}>
+          <Table>
+            <Thead><Tr>{["Step", "Transaction", "Who pays the fee"].map((h) => <Th key={h} textTransform="none" letterSpacing={0} fontSize="sm">{h}</Th>)}</Tr></Thead>
+            <Tbody>{COSTS.map(([step, transaction, payer]) => <Tr key={step}><Td fontWeight={600} whiteSpace={{ base: "normal", md: "nowrap" }}>{step}</Td><Td whiteSpace="normal">{transaction}</Td><Td>{payer}</Td></Tr>)}</Tbody>
+          </Table>
+        </TableContainer>
       </Section>
 
       <Section>

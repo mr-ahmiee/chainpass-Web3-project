@@ -8,19 +8,19 @@ import { useChainPass } from "../context/ChainPass";
 import { useEvent } from "../context/useEvent";
 import { useSession } from "../context/useSession";
 import { api } from "../lib/api";
-import { STATE, clock, formatDate, loadTickets, percent, ticketNumber, ticketsContract } from "../lib/chain";
+import { STATE, clock, formatDate, percent, ticketNumber } from "../lib/chain";
 import { formatUsdt } from "../lib/money";
 
 const REFUND_BATCH = 40;
 
 const ACTIONS = {
-  activate: { label: "Open sales", send: (c, id) => c.activateEvent(id), text: "Tickets go on sale now." },
-  complete: { label: "Mark completed", send: (c, id) => c.completeEvent(id), text: "Do this only if the event took place. The time for problem reports starts now, and no money moves yet." },
-  dispute: { label: "Pause payout", send: (c, id) => c.disputeEvent(id), text: "Stops the payout while you look into a problem." },
-  release: { label: "Dismiss and allow payout", send: (c, id) => c.resolveDispute(id, false), text: "The event goes back to completed and can be settled." },
-  refund: { label: "Refund ticket holders", send: (c, id) => c.resolveDispute(id, true), danger: true, text: "Final. The event becomes cancelled and all the money held for it goes back to ticket holders." },
-  settle: { label: "Settle and pay out", send: (c, id) => c.settleEvent(id) },
-  cancel: { label: "Cancel event", send: (c, id) => c.cancelEvent(id), danger: true, text: "Final. Sales stop and every ticket holder can collect a refund. Guests who already entered can collect one too." },
+  activate: { label: "Open sales", text: "Tickets go on sale now." },
+  complete: { label: "Mark completed", text: "Do this only if the event took place. The time for problem reports starts now, and no money moves yet." },
+  dispute: { label: "Pause payout", text: "Stops the payout while you look into a problem." },
+  release: { label: "Dismiss and allow payout", text: "The event goes back to completed and can be settled." },
+  refund: { label: "Refund ticket holders", danger: true, text: "Final. The event becomes cancelled and all the money held for it goes back to ticket holders." },
+  settle: { label: "Settle and pay out" },
+  cancel: { label: "Cancel event", danger: true, text: "Final. Sales stop and every ticket holder can collect a refund. Guests who already entered can collect one too." },
 };
 
 function available(event) {
@@ -39,26 +39,21 @@ const hint = (event) => ({
   [STATE.ACTIVE]: `You can mark it completed after it ends, ${formatDate(event.endsAt)}.`,
   [STATE.COMPLETED]: `Payout opens ${formatDate(event.completedAt + event.disputeWindow)}. Until then you can pause it.`,
   [STATE.DISPUTED]: "Payout is paused. Decide whether to release the money or refund ticket holders.",
-  [STATE.CANCELLED]: "Ticket holders can collect refunds themselves. You can also send refunds for them and pay the network fee.",
+  [STATE.CANCELLED]: "Ticket holders can collect refunds themselves. You can also send refunds for them. The server wallet pays that network fee.",
   [STATE.SETTLED]: "Settled. No money is held for this event.",
 }[event.state]);
 
 function Controls({ event }) {
-  const { transact } = useChainPass();
+  const { transactOnServer } = useChainPass();
   const [asking, setAsking] = useState(null);
   const [busy, setBusy] = useState(false);
   const fee = event.ticketEscrow.mul(event.feeBps).div(10000).add(event.resaleFeeEscrow);
 
-  const run = async (label, send) => {
+  const run = async (label, action) => {
     setBusy(true);
-    await transact(label, send);
+    await transactOnServer(label, `/admin/events/${event.id}/action`, { action });
     setBusy(false);
   };
-  const refundAll = () =>
-    run("Send refunds", async (signer) => {
-      const ids = (await loadTickets(event.id)).filter((t) => t.owner).slice(0, REFUND_BATCH).map((t) => t.id);
-      return ticketsContract(signer).refundTickets(ids);
-    });
 
   return (
     <Card>
@@ -66,15 +61,15 @@ function Controls({ event }) {
       <Text mb={4}>{hint(event)}</Text>
       <HStack flexWrap="wrap" spacing={3}>
         {available(event).map((key, i) => (
-          <Button key={key} isLoading={busy} variant={i === 0 && !ACTIONS[key].danger ? "solid" : "outline"} colorScheme={ACTIONS[key].danger ? "red" : "brand"} onClick={() => setAsking(ACTIONS[key])}>
+          <Button key={key} isLoading={busy} variant={i === 0 && !ACTIONS[key].danger ? "solid" : "outline"} colorScheme={ACTIONS[key].danger ? "red" : "brand"} onClick={() => setAsking({ ...ACTIONS[key], key })}>
             {ACTIONS[key].label}
           </Button>
         ))}
-        {event.state === STATE.CANCELLED && event.escrow.gt(0) && <Button isLoading={busy} onClick={refundAll}>Send up to {REFUND_BATCH} refunds</Button>}
+        {event.state === STATE.CANCELLED && event.escrow.gt(0) && <Button isLoading={busy} onClick={() => run("Send refunds", "send-refunds")}>Send up to {REFUND_BATCH} refunds</Button>}
       </HStack>
       {asking && (
         <Confirm title={`${asking.label}?`} confirm={asking.label} danger={asking.danger} onClose={() => setAsking(null)}
-          onConfirm={() => run(asking.label, (signer) => asking.send(ticketsContract(signer), event.id))}>
+          onConfirm={() => run(asking.label, asking.key)}>
           {asking.text || (
             <Text>
               Final. {formatUsdt(event.escrow.sub(fee))} goes to <Address value={event.payout} /> and {formatUsdt(fee)} to the platform: {percent(event.feeBps)} of ticket sales plus resale fees.

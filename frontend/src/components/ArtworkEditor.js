@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { Box, Button, Checkbox, Flex, FormControl, FormHelperText, FormLabel, Heading, HStack, Input, SimpleGrid, Text, useRadio, useRadioGroup } from "@chakra-ui/react";
+import { Box, Button, Checkbox, Flex, FormControl, FormHelperText, FormLabel, Heading, HStack, Input, Radio, RadioGroup, SimpleGrid, Stack, Switch, Text, useRadio, useRadioGroup } from "@chakra-ui/react";
 import { api } from "../lib/api";
 import { TIERS, clock, errorMessage } from "../lib/chain";
-import { preparePoster } from "../lib/poster";
+import { openImage, preparePoster } from "../lib/poster";
 import { PreviewArt } from "./Art";
 import { Card, Notice } from "./ui";
 
@@ -15,6 +15,8 @@ const THEMES = [
   ["pulse", "Pulse", "linear-gradient(135deg,#0b1040,#6a35ff 45%,#ff4fa0 75%,#ffef5e)"],
   ["velvet", "Velvet", "linear-gradient(135deg,#4a0618,#c01f45 55%,#f2c55c)"],
 ];
+
+const LOOKS = [["photo", "Original"], ["duotone", "Two-tone"], ["pop", "Pop art"]];
 
 function ThemeOption({ label, colors, ...radio }) {
   const { getInputProps, getRadioProps } = useRadio(radio);
@@ -31,19 +33,22 @@ function ThemeOption({ label, colors, ...radio }) {
 
 const PREVIEW_DELAY = 900;
 
-/** Theme or poster, with live previews of every ticket type. details: what is printed on the ticket. */
-export default function ArtworkEditor({ details, theme, poster, allowed, error, onChange }) {
+/** Theme and artist image, with live previews of every ticket type. details: what is printed on the ticket. */
+export default function ArtworkEditor({ details, theme, poster, look, cutout, allowed, error, onChange }) {
   const [designs, setDesigns] = useState(null);
   const [drawing, setDrawing] = useState(false);
-  const [uploading, setUploading] = useState(false);
+  const [working, setWorking] = useState(null);
   const [problem, setProblem] = useState(null);
+  const [note, setNote] = useState(null);
+  const [link, setLink] = useState("");
+  const image = useRef(null);
   const latest = useRef(0);
   const input = useRef();
   const { getRootProps, getRadioProps } = useRadioGroup({ name: "theme", value: theme, onChange: (next) => onChange({ theme: next }) });
 
-  const wanted = JSON.stringify({ ...details, startsAt: details.startsAt || clock(), theme, poster });
+  const wanted = JSON.stringify({ ...details, startsAt: details.startsAt || clock(), theme, poster, look, cutout });
   // Without a start time the clock changes every second, which must not cause a new drawing
-  const key = JSON.stringify({ ...details, theme, poster });
+  const key = JSON.stringify({ ...details, theme, poster, look, cutout });
   useEffect(() => {
     const request = ++latest.current;
     const timer = setTimeout(async () => {
@@ -62,47 +67,90 @@ export default function ArtworkEditor({ details, theme, poster, allowed, error, 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
 
-  const choose = async (e) => {
+  // Prepares the image in this browser and saves the result. With the cut-out, only the artist is uploaded.
+  const save = async (cut) => {
+    setWorking(cut ? "Cutting out the artist" : "Saving the image");
+    const saved = await api.post("/organizer/posters", { image: await preparePoster(image.current, cut) });
+    onChange({ poster: saved.poster, cutout: cut });
+  };
+  const run = async (task) => {
+    setProblem(null);
+    setNote(null);
+    try {
+      await task();
+    } catch (e) {
+      setProblem(errorMessage(e));
+    }
+    setWorking(null);
+  };
+  const use = async (blob) => {
+    image.current = await openImage(blob);
+    onChange({ allowed: false });
+    try {
+      await save(true);
+    } catch (e) {
+      // Posters without a clear person still work as a full picture
+      setNote(`${errorMessage(e)} The whole image is used instead.`);
+      await save(false);
+    }
+  };
+  const chooseFile = (e) => {
     const [file] = e.target.files;
     e.target.value = "";
-    if (!file) return;
-    setUploading(true);
-    setProblem(null);
-    try {
-      const saved = await api.post("/organizer/posters", { image: await preparePoster(file) });
-      onChange({ poster: saved.poster, allowed: false });
-    } catch (err) {
-      setProblem(errorMessage(err));
-    }
-    setUploading(false);
+    if (file) run(() => { setWorking("Opening the image"); return use(file); });
   };
+  const chooseLink = () => run(async () => {
+    setWorking("Downloading the image");
+    const { type, image: data } = await api.post("/organizer/fetch-image", { url: link });
+    await use(new Blob([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], { type }));
+    setLink("");
+  });
+  const remove = () => { image.current = null; setNote(null); onChange({ poster: null, cutout: false, look: "photo", allowed: false }); };
 
   return (
     <Card>
       <Heading as="h2" size="md">Ticket artwork</Heading>
-      <Text color="navy.500" mt={1} mb={5}>ChainPass draws the artwork for free. Pick a theme, or upload your own poster. It is fixed once the event is approved.</Text>
-      <FormControl as="fieldset">
+      <Text color="navy.500" mt={1} mb={5}>Add the artist's photo and ChainPass turns it into NFT artwork, free of charge. Every ticket then gets its own serial number, colours and seal.</Text>
+      <FormControl>
+        <FormLabel htmlFor="poster">Artist photo or poster</FormLabel>
+        <Stack direction={{ base: "column", md: "row" }} align={{ md: "center" }}>
+          <Input id="poster" type="file" ref={input} accept="image/*" onChange={chooseFile} position="absolute" opacity={0} w="1px" h="1px" p={0} tabIndex={-1} />
+          <Button onClick={() => input.current.click()} isLoading={Boolean(working)} loadingText={working} flexShrink={0}>{poster ? "Change image" : "Upload image"}</Button>
+          <Text color="navy.500" fontSize="sm" textAlign="center">or</Text>
+          <Input value={link} onChange={(e) => setLink(e.target.value)} placeholder="https:// link to an image" aria-label="Link to an image" inputMode="url" autoComplete="off" isDisabled={Boolean(working)}
+            onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (link.trim()) chooseLink(); } }} />
+          <Button variant="outline" onClick={chooseLink} isDisabled={!link.trim() || Boolean(working)} flexShrink={0}>Use link</Button>
+        </Stack>
+        <FormHelperText>Optional. A clear photo from the waist up works best. The link must open an image, not a web page.</FormHelperText>
+      </FormControl>
+      {poster && (
+        <Stack mt={5} spacing={4} bg="navy.50" borderRadius="12px" p={4}>
+          <Flex as="label" align="center" gap={3}>
+            <Switch isChecked={cutout} isDisabled={Boolean(working) || !image.current} onChange={(e) => { const cut = e.target.checked; run(() => save(cut)); }} />
+            <Box>
+              <Text fontWeight={700}>Cut out the artist with AI</Text>
+              <Text fontSize="sm" color="navy.500">Free. It runs in this browser and puts the artist in front of the theme.</Text>
+            </Box>
+          </Flex>
+          <RadioGroup value={look} onChange={(next) => onChange({ look: next })}>
+            <Text fontSize="sm" fontWeight={700} mb={2}>Image style</Text>
+            <HStack spacing={5} flexWrap="wrap">{LOOKS.map(([value, label]) => <Radio key={value} value={value} bg="white">{label}</Radio>)}</HStack>
+          </RadioGroup>
+          <Box>
+            <Checkbox isChecked={allowed} onChange={(e) => onChange({ allowed: e.target.checked })}>I own this image or have permission to use it</Checkbox>
+            {error && <Text color="red.600" fontSize="sm" mt={1} role="alert">{error}</Text>}
+          </Box>
+          <Button variant="link" size="sm" alignSelf="flex-start" onClick={remove} isDisabled={Boolean(working)}>Remove image</Button>
+        </Stack>
+      )}
+      {note && <Box mt={4}><Notice>{note}</Notice></Box>}
+      <FormControl as="fieldset" mt={6}>
         <FormLabel as="legend">Theme</FormLabel>
         <SimpleGrid {...getRootProps()} columns={{ base: 3, md: 6 }} spacing={2}>
           {THEMES.map(([value, label, colors]) => <ThemeOption key={value} label={label} colors={colors} {...getRadioProps({ value })} />)}
         </SimpleGrid>
-        {poster && <FormHelperText>With a poster, the theme sets the lettering and colours below it.</FormHelperText>}
+        <FormHelperText>{poster && !cutout ? "With a full image, the theme sets the lettering and colours below it." : "The background, lettering and colours. It is fixed once the event is approved."}</FormHelperText>
       </FormControl>
-      <FormControl mt={5}>
-        <FormLabel htmlFor="poster">Poster image</FormLabel>
-        <HStack flexWrap="wrap">
-          <Input id="poster" ref={input} type="file" accept="image/*" onChange={choose} position="absolute" opacity={0} w="1px" h="1px" p={0} tabIndex={-1} />
-          <Button variant="outline" size="sm" onClick={() => input.current.click()} isLoading={uploading} loadingText="Uploading">{poster ? "Change poster" : "Upload poster"}</Button>
-          {poster && <Button variant="ghost" size="sm" onClick={() => onChange({ poster: null, allowed: false })}>Remove poster</Button>}
-        </HStack>
-        <FormHelperText>Optional. At least 600 by 400 pixels. Keep faces and titles in the upper half, because ticket text covers the lower part.</FormHelperText>
-      </FormControl>
-      {poster && (
-        <Box mt={4}>
-          <Checkbox isChecked={allowed} onChange={(e) => onChange({ allowed: e.target.checked })}>I own this image or have permission to use it</Checkbox>
-          {error && <Text color="red.600" fontSize="sm" mt={1} role="alert">{error}</Text>}
-        </Box>
-      )}
       <Flex justify="space-between" align="baseline" mt={6} mb={3}>
         <Text fontSize="sm" fontWeight={700}>Preview</Text>
         <Text fontSize="xs" color="navy.500" aria-live="polite">{drawing ? "Updating" : ""}</Text>

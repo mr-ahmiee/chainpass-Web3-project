@@ -1,13 +1,15 @@
 import { useState } from "react";
 import { Box, Button, Flex, Heading, HStack, SimpleGrid, Stack, Text } from "@chakra-ui/react";
+import { ethers } from "ethers";
 import { Link } from "react-router-dom";
 import { DesignArt } from "../components/Art";
 import OrganizerSignIn from "../components/OrganizerSignIn";
-import { Address, Card, EmptyState, EventCard, Loading, Notice, Page, Pill, Price } from "../components/ui";
+import { Address, Card, EmptyState, EventCard, Loading, Notice, Page, Pill, Price, Stat } from "../components/ui";
 import { useChainPass } from "../context/ChainPass";
 import { useSession } from "../context/useSession";
 import { api } from "../lib/api";
 import { TIERS, formatDate, sameAddress, shortAddress } from "../lib/chain";
+import { formatUsdt } from "../lib/money";
 
 function PayoutProof({ request, reload }) {
   const { account, connect, getSigner, showError } = useChainPass();
@@ -64,12 +66,22 @@ function Dashboard({ session }) {
   const { data, error, reload } = session;
   const live = data.requests.filter((r) => r.eventId);
   const open = data.requests.filter((r) => !r.eventId);
+  const mine = (events || []).filter((e) => live.some((r) => r.eventId === e.id));
+  const total = (value) => mine.reduce((sum, e) => sum.add(value(e)), ethers.constants.Zero);
   if (!data.requests.length) {
     return <EmptyState title="No events yet" action={<Button as={Link} to="/organizer/new">Request an event</Button>}>Send your event to ChainPass. It goes on sale once it is approved.</EmptyState>;
   }
   return (
     <Stack spacing={8}>
       {error && <Notice status="error">{error}</Notice>}
+      {mine.length > 0 && (
+        <SimpleGrid columns={{ base: 2, lg: 4 }} spacing={4}>
+          <Stat label="Tickets sold" value={mine.reduce((n, e) => n + e.sold, 0)} note={`${mine.reduce((n, e) => n + e.left, 0)} left`} />
+          <Stat label="Held in escrow" value={formatUsdt(total((e) => e.escrow))} note="Before the platform fee" />
+          <Stat label="Resales" value={mine.reduce((n, e) => n + e.resaleCount, 0)} note={formatUsdt(total((e) => e.resaleVolume))} />
+          <Stat label="Checked in" value={live.reduce((n, r) => n + r.checkedIn, 0)} />
+        </SimpleGrid>
+      )}
       {open.length > 0 && (
         <Box>
           <Heading as="h2" size="md" mb={4}>Requests</Heading>

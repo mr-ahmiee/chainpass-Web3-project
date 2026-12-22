@@ -1,37 +1,49 @@
 import { useState } from "react";
-import { Button } from "@chakra-ui/react";
-import { useChainPass } from "../context/ChainPass";
+import { Box, Button, Heading, Input, Stack, Text } from "@chakra-ui/react";
 import { useSession } from "../context/useSession";
 import { api } from "../lib/api";
-import { sameAddress, shortAddress } from "../lib/chain";
-import { EmptyState, Loading, Notice } from "./ui";
+import { errorMessage } from "../lib/chain";
+import { Card, Field, Loading, Notice } from "./ui";
 
-/** Shows children(session) once a wallet with a ChainPass role has signed in */
-export default function AdminOnly({ children }) {
-  const { account, connect, connecting, getSigner, showError } = useChainPass();
-  const session = useSession("/admin");
+function SignIn({ onDone }) {
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
 
-  const signIn = async () => {
+  const submit = async (e) => {
+    e.preventDefault();
     setBusy(true);
+    setError(null);
     try {
-      const { nonce, message } = await api.post("/admin/challenge", { address: account });
-      await api.post("/admin/login", { nonce, signature: await (await getSigner()).signMessage(message) });
-      await session.reload();
-    } catch (error) {
-      showError("Not signed in", error);
+      await api.post("/admin/login", { email, password });
+      await onDone();
+    } catch (err) {
+      setError(errorMessage(err));
+      setBusy(false);
     }
-    setBusy(false);
   };
 
+  return (
+    <Card as="form" onSubmit={submit} maxW="440px" mx="auto">
+      <Stack spacing={5}>
+        <Box>
+          <Heading as="h2" size="md">Admin sign-in</Heading>
+          <Text color="navy.500" mt={1}>For the ChainPass administrator only. There is one account and no sign-up.</Text>
+        </Box>
+        <Field label="Email" isRequired><Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" /></Field>
+        <Field label="Password" isRequired><Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" /></Field>
+        {error && <Notice status="error">{error}</Notice>}
+        <Button type="submit" isLoading={busy}>Sign in</Button>
+      </Stack>
+    </Card>
+  );
+}
+
+/** Shows children(session) once the administrator has signed in. The server checks this again on every request. */
+export default function AdminOnly({ children }) {
+  const session = useSession("/admin");
   if (session.status === "loading") return <Loading label="Loading" />;
   if (session.status === "error") return <Notice status="error">{session.error}</Notice>;
-  if (session.status === "ready" && sameAddress(session.data.address, account)) return children(session);
-  return (
-    <EmptyState title="Admin sign-in"
-      action={account ? <Button onClick={signIn} isLoading={busy} loadingText="Sign in your wallet">Sign in as {shortAddress(account)}</Button>
-        : <Button onClick={() => connect()} isLoading={connecting}>Connect wallet</Button>}>
-      Use a wallet that has a ChainPass role in the contract. Signing in is a signature with no network fee.
-    </EmptyState>
-  );
+  return session.status === "ready" ? children(session) : <SignIn onDone={session.reload} />;
 }

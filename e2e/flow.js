@@ -1,7 +1,7 @@
 // Full product flow in Chrome: organizer, admin, buyers, resale, gate staff, refund and settlement
 const { ethers } = require("ethers");
 const fs = require("fs");
-const { chromium, rpc, check, user, go, connect, done, cam, camBrowser, errors, OUT, fails } = require("./lib");
+const { ADMIN, adminSignIn, buyTickets, chromium, rpc, check, user, go, connect, done, cam, camBrowser, errors, OUT, fails } = require("./lib");
 const PROXY = "http://127.0.0.1:8091";
 const DAY = 86400;
 const { token: TOKEN } = JSON.parse(fs.readFileSync(OUT + "deployments.json"))[31337];
@@ -68,8 +68,8 @@ const balance = async (a) => {
     await admin.getByRole("article").filter({ hasText: name }).waitFor();
   };
   const buy = async (p, n) => {
-    await p.locator("button:visible", { hasText: /^Buy (ticket|another)$/ }).click();
-    await p.getByText(`Ticket #${n} is yours`).locator("visible=true").first().waitFor();
+    const [id] = await buyTickets(p);
+    if (id % 1e6 !== n) throw new Error(`Bought ticket ${id}, expected #${n}`);
   };
   const sell = async (p, id, price) => {
     await go(p, "/tickets");
@@ -121,12 +121,12 @@ const balance = async (a) => {
     check("proving the payout wallet sends no transaction", (await count(A[1])) === 0);
 
     await go(eve, "/admin");
-    await connect(eve);
-    await eve.getByRole("button", { name: /Sign in as/ }).click();
-    check("other wallets are refused as admin", await shows(eve.getByText("not a ChainPass admin")));
-    await go(admin, "/admin");
-    await connect(admin);
-    await admin.getByRole("button", { name: /Sign in as/ }).click();
+    await eve.getByLabel("Email").fill(ADMIN.email);
+    await eve.getByLabel("Password").fill("long enough password");
+    await eve.getByRole("button", { name: "Sign in" }).click();
+    check("a wrong admin password is refused", await shows(eve.getByText("The email or password is wrong.")));
+    check("there is no admin sign-up", (await eve.getByRole("button", { name: /create|sign up|register/i }).count()) === 0);
+    await adminSignIn(admin);
     await admin.locator("[data-request]").waitFor();
     await admin.screenshot({ path: OUT + "admin.png", fullPage: true });
     await approve("Campus Music Night");
@@ -146,11 +146,12 @@ const balance = async (a) => {
     await alice.evaluate(() => (window.__reject = "eth_signTypedData_v4"));
     await alice.locator("button:visible", { hasText: "Buy ticket" }).click();
     await alice.getByText("You declined the request").first().waitFor();
-    check("declined purchase shows no success", (await alice.getByText("is yours").count()) === 0);
+    check("declined purchase shows no success", (await alice.locator("[data-minted]").count()) === 0);
     await alice.evaluate(() => (window.__reject = null));
     let before = await count(A[2]);
     await buy(alice, 1);
     check("customer buys ticket #1 in exactly one transaction", (await count(A[2])) - before === 1);
+    check("customers see how many tickets are left, not the total", (await shows(alice.locator("[data-left='5']:visible").first())) && !/of 6/.test(await alice.locator("main").innerText()));
     check("price was paid in mUSDT", (await balance(A[2])) === 990);
     check("organizer has received nothing yet", (await balance(A[1])) === 0);
     await buy(alice, 2);
@@ -180,7 +181,8 @@ const balance = async (a) => {
     );
     await zara.getByLabel("Spending limit").fill("25");
     await zara.getByRole("button", { name: "Set limit and pay" }).click();
-    await zara.getByText("Ticket #3 is yours").locator("visible=true").first().waitFor();
+    await zara.locator("[data-minted='1']").getByText("Ticket #3 is now an NFT").waitFor();
+    await zara.locator("[data-minted]").getByRole("button", { name: "Close" }).click();
     check("without permit, the first purchase takes two transactions", (await count(A[4])) - before === 2);
     await buy(zara, 4);
     check("while the limit lasts, the next takes one", (await count(A[4])) - before === 3);
@@ -239,6 +241,7 @@ const balance = async (a) => {
     await buy(alice, 2);
     await list(alice, await sell(alice, 2000001, "15"));
     await go(eve, "/events/2");
+    await connect(eve);
     await eve.locator("button:visible", { hasText: "Get 1,000 test mUSDT" }).click();
     await done(eve, "Get test mUSDT");
     await eve.getByRole("button", { name: "Buy for 15 mUSDT" }).click();
