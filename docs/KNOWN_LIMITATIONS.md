@@ -26,5 +26,5 @@
 
 ## Maintenance
 
-- Create React App is no longer maintained, and `npm audit` reports problems in older dependencies. Move to a current build tool before any production use.
+- Create React App is no longer maintained, and `npm audit` still reports problems in older dependencies, with none critical in the website's runtime packages. The two high ones are in `ws`, which ethers 5 uses only under Node.js, not in the browser. Move to a current build tool before any production use.
 - Hardhat 2.12 does not officially support Node 26.
