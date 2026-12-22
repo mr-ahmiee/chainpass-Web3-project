@@ -1,36 +1,43 @@
 # ChainPass
 
-Decentralized event ticketing and resale. Organizers sell NFT tickets, holders resell them within price limits set in the contract, and gate staff check each ticket in once with a signed QR code.
+Event ticketing and resale with NFT tickets. Customers pay once in USDT, the money stays in an escrow contract until the event is settled or refunded, and gate staff scan a signed QR code without a blockchain transaction.
 
-**Test network only.** ChainPass uses test ETH with no real value and has not had a security audit.
+**Test networks only.** ChainPass uses Mock USDT with no real value and has not had a security audit.
 
 ## Run it locally
 
-You need Node.js, Google Chrome and MetaMask. In three terminals:
+You need a recent Node.js, Google Chrome and MetaMask. In four terminals, in this order:
 
 ```sh
 npm install && npx hardhat node          # 1: local blockchain
-npm run deploy:local                     # 2: contracts, after 1 has started
-cd frontend && npm install && npm start  # 3: website at http://localhost:3000
+npm run deploy:local                     # 2: contracts
+npm run server                           # 3: ChainPass server
+cd frontend && npm install && npm start  # 4: website at http://localhost:3000
 ```
 
-See [docs/CHAINPASS_RUNBOOK.md](docs/CHAINPASS_RUNBOOK.md) for wallet setup, a demo script, Sepolia and Vercel.
+See [docs/CHAINPASS_RUNBOOK.md](docs/CHAINPASS_RUNBOOK.md) for wallet setup, a demo script and Sepolia.
 
 ## Tests
 
 ```sh
 npm test              # contracts
-npm run test:browser  # whole website in Chrome, needs ffmpeg
+npm run test:server   # server
+npm run test:browser  # whole product in Chrome, needs ffmpeg
+npm run gas           # gas measurements
 ```
 
 ## Documents
 
 - [Current state](docs/CHAINPASS_CURRENT_STATE.md)
-- [Implementation report](docs/CHAINPASS_IMPLEMENTATION_REPORT.md)
-- [Runbook](docs/CHAINPASS_RUNBOOK.md)
+- [Payment architecture](docs/CHAINPASS_PAYMENT_ARCHITECTURE.md)
+- [Escrow accounting and refunds](docs/ESCROW_ACCOUNTING_AND_REFUNDS.md)
+- [QR verification design](docs/QR_VERIFICATION_DESIGN.md)
+- [Gas report](docs/GAS_OPTIMIZATION_REPORT.md)
+- [USDT and PKR plan](docs/USDT_AND_PKR_PAYMENT_PLAN.md)
 - [Test results](docs/CHAINPASS_TEST_RESULTS.md)
 - [Known limitations](docs/KNOWN_LIMITATIONS.md)
-- [Future PKR payments](docs/FUTURE_PKR_PAYMENTS.md)
+- [Runbook](docs/CHAINPASS_RUNBOOK.md)
+- [Implementation report](docs/CHAINPASS_IMPLEMENTATION_REPORT.md)
 
 ## Credits
 

@@ -1,63 +1,47 @@
-# ChainPass Phase 1 implementation report
+# ChainPass implementation report
 
-22 December 2026, branch `chainpass-custom`.
+22 December 2026, branch `chainpass-custom`. Phase 2: USDT payments, escrow and gas-free scanning.
 
-## Completed and tested on a local blockchain
+## Built and tested locally
 
-- ChainPass branding, landing page and responsive layout
-- Attendee, organizer and gate staff dashboards
-- Ticket purchase, resale with limits, royalty and platform fee, withdrawals, cancellation and refunds
-- Event-specific gate staff roles
-- Signed QR codes that expire, and one-time check-in enforced by the contract
-- Camera scanning, using a simulated camera, and photo scanning
-- CANNOT VERIFY result when the blockchain is unreachable
+- One contract for events, USDT escrow, NFT tickets, signed resale, settlement and refunds
+- Mock USDT with permits, and a two-step fallback for tokens without permits
+- Server for organizer accounts, event requests, staff codes, resale listings, PKR rate and QR check-in
+- Website for customers, organizers, admins and gate staff
 
-## Implemented but not tested
+## On-chain and off-chain
 
-- Real MetaMask with the new website, and a physical phone camera
+| On-chain (contract) | Off-chain (server or signature) |
+| --- | --- |
+| Event price, supply, times, fees, payout address, state | Event name, description, venue and image, checked against a hash in the contract |
+| Payment, escrow, settlement, refunds | PKR estimate |
+| Ticket ownership | Entry records and scan history |
+| Resale payment, transfer, price limits, listing removal | Resale listing signature |
+| Platform roles | Organizer accounts, staff codes, problem reports |
+
+## Built but not tested
+
+- Real MetaMask with this version, and a physical phone camera
 - Sepolia deployment and Etherscan verification scripts
 - Etherscan links, which appear only on Sepolia
-- Vercel configuration (its headers and page routing were tested on a local server)
 
-## Not implemented
+## Not built
 
-- PKR, stablecoin or any real-money payment
-- Organizer identity checks
-- Offline check-in
-- Off-chain analytics; every dashboard figure comes from the contract, except the scanner's list of codes turned away on that device, which is labelled
+- Any real-money payment, including EasyPaisa, JazzCash and real USDT
+- Sponsored gas, on-chain anchoring of entry records, password reset, offline check-in
 
-## Requires external approval or a paid service
+## Needs approval or an outside service
 
 - Sepolia: a funded test wallet (free)
-- Vercel: account sign-in
-- Etherscan verification: a free API key
-- Before any real use: a security audit, legal review and merchant approval
+- Hosting for the server, which may cost money
+- Before any real use: a security audit, legal review, a multisig, and a choice of network
 
-## How check-in works
-
-1. The holder's wallet signs the ticket number, a random number and an expiry time about three minutes ahead. The signature is tied to the chain and event contract.
-2. The scanner asks the contract whether the code is valid. This changes nothing.
-3. Staff press **Check in ticket**. The contract checks the staff role, stage, expiry, signature, current owner and earlier use, then marks the ticket used and burns the NFT.
-4. VALID appears after the transaction is confirmed.
-
-## Main design decisions
-
-- **`EventReader` is a separate contract** because the main contract was close to the size limit. It holds no money and cannot change anything.
-- **The compiler uses `viaIR` and size optimization** for the same reason.
-- **Ticket money is locked until the event starts.** The organizer can withdraw only after the start time and after ending the event.
-- **The platform fee applies to resales only.** It is 2% by default, capped at 10%, and fixed for each event at creation.
-
-## Changed files
+## Main files
 
 | Area | Files |
 | --- | --- |
-| Contracts | `contracts/Event.sol`, `contracts/EventReader.sol` |
-| Tests | `test/ChainPass.js`, `e2e/` |
-| Website | `frontend/src/`, `frontend/public/`, `frontend/vercel.json` |
-| Scripts and settings | `scripts/`, `tasks/faucet.js`, `hardhat.config.js`, `.env.example`, `.gitignore` |
-
-## Next actions
-
-1. Fund the deployer wallet and deploy to Sepolia.
-2. Repeat the full flow there with real MetaMask and a phone.
-3. Publish the Vercel preview and test it.
+| Contracts | `contracts/ChainPassTickets.sol`, `contracts/MockUSDT.sol`; fix in `contracts/Event.sol` |
+| Server | `server/` |
+| Website | `frontend/src/` |
+| Tests | `test/ChainPassTickets.js`, `server/server.test.js`, `e2e/` |
+| Scripts | `scripts/deploy.js`, `scripts/verify.js`, `scripts/gas-report.js` |

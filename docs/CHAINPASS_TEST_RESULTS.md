@@ -1,46 +1,54 @@
 # ChainPass test results
 
-Run on 22 December 2026, Windows 10, Node 26, Hardhat local chain. Hardhat warns that it does not officially support this Node version.
+Run on 22 December 2026, Windows 10, Node 26, on local blockchains. Hardhat warns that it does not officially support this Node version.
 
-| Check | Result |
-| --- | --- |
-| Contract tests, earlier suite (`Event.js`, `EventSecurity.js`) | 64 of 64 passed, files unchanged |
-| Contract tests, new suite (`ChainPass.js`) | 20 of 20 passed |
-| Browser flow (`e2e/flow.js`) | 34 of 34 passed |
-| Page layout at 1280, 768 and 360 px (`e2e/layout.js`) | 30 of 30 passed |
-| Production build with warnings treated as errors | Passed, local and Sepolia settings |
-| Contract size (limit 24,576 bytes) | EventCreator 24,263; Event 18,745 |
-| Deployment gas estimate against live Sepolia | Accepted; nothing was sent |
+| Check | Command | Result |
+| --- | --- | --- |
+| Original contract tests (`Event.js`, `EventSecurity.js`), files unchanged | `npm test` | 64 of 64 passed |
+| Earlier ChainPass contract tests (`ChainPass.js`), one regression test added | `npm test` | 21 of 21 passed |
+| USDT escrow contract tests (`ChainPassTickets.js`) | `npm test` | 28 of 28 passed |
+| Server tests | `npm run test:server` | 15 of 15 passed |
+| Browser flow | `npm run test:browser` | 55 of 55 passed |
+| Page layout, 14 pages at 1280, 768 and 360 px | `npm run test:browser` | 42 of 42 passed |
+| Website production build, warnings as errors | Part of the browser tests | Passed |
 
-Reproduce with `npm test` and `npm run test:browser`.
+The first two rows test the earlier ETH contracts, which ChainPass no longer deploys. They stay so that fixes C1 to C8 remain checked.
+
+**Not tested:** real MetaMask with this version, a physical phone camera, Sepolia deployment, Vercel, and any hosted server.
 
 ## Required scenarios
 
-| # | Scenario | Contract test | Browser test |
-| --- | --- | --- | --- |
-| 1 | Organizer creates an event | Yes | Yes |
-| 2 | Customer buys a ticket | Yes | Yes |
-| 3 | NFT ownership updates | Yes | Yes |
-| 4 | Unauthorized wallet cannot redeem | Yes | Yes |
-| 5 | Authorized scanner can redeem | Yes | Yes |
-| 6 | Second redemption rejected | Yes, including two gates in one block | Yes |
-| 7 | Wrong event ticket rejected | Yes | Yes |
-| 8 | Resale price limits | Yes | Yes |
-| 9 | Old or expired QR rejected | Yes, including a seller's QR after resale | Yes |
-| 10 | Cancellation and refund | Yes | Yes |
+| # | Scenario | Contract | Server | Browser |
+| --- | --- | --- | --- | --- |
+| 1 | Permit purchase and mint in one transaction | Yes | | Yes, transactions counted |
+| 2 | USDT with 6 decimals | Yes | | Yes |
+| 3 | NFT minted to the buyer | Yes | | Yes |
+| 4 | Money locked in escrow | Yes | | Yes |
+| 5 | Unauthorized withdrawal rejected | Yes | | No such button |
+| 6 | Settlement of a completed event | Yes | | Yes, exact amounts |
+| 7 | Refund after cancellation | Yes | | Yes |
+| 8 | Double refund rejected | Yes | | Yes |
+| 9 | Resale accounting and ownership | Yes | | Yes, exact amounts |
+| 10 | Resale, then cancellation | Yes | | Yes, exact amount |
+| 11 | Expired QR rejected | | Yes | Yes |
+| 12 | QR signed by the wrong wallet rejected | | Yes | |
+| 13 | Current owner checked after resale | | Yes | |
+| 14 | Duplicate entry rejected | | Yes, 40 at once on two servers | Yes |
+| 15 | No network gives CANNOT VERIFY | | Yes | Yes, both connections |
+| 16 | Staff cannot admit guests to another event | | Yes | Yes |
+| 17 | Platform fee and rounding | Yes | | Yes |
+| 18 | Event cannot be settled twice | Yes | | Yes |
+
+One contract test also makes 150 random purchases, resales, cancellations, refunds and settlements, and checks after each one that escrow equals what is owed.
 
 ## How the browser tests work
 
-They use real Chrome and real contracts. MetaMask is replaced by a stand-in wallet that signs with local test accounts. The camera is a video of a QR code shown by the website.
+They use real Chrome, contracts and server. MetaMask is replaced by a stand-in wallet that signs with local test accounts. The camera is a video of a QR code made by the website. A fixed exchange rate is used.
 
 ## Problems the tests found, now fixed
 
-- With no connection, the scanner showed INVALID instead of CANNOT VERIFY.
-- A VALID screen could keep the message "not checked in" from an earlier declined request.
-- Free Sepolia endpoints refuse old event logs, which would have emptied the staff list and resale history. Both are now stored in the contract.
-
-## Not tested
-
-- Real MetaMask with the new website
-- A physical phone camera
-- Anything on Sepolia or Vercel
+- Adding gate staff to a newly approved event failed for up to three seconds.
+- A newly approved event appeared without its name at first.
+- An organizer who opened a new event's report directly could see "Event not found".
+- On a slow connection, automatic refreshes could keep a dashboard from ever loading.
+- While reviewing resale: a seller could list at a new price while the cheaper signed listing was still valid. The server now refuses until the first listing is removed.

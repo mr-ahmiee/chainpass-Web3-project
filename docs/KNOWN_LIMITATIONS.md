@@ -2,29 +2,41 @@
 
 ## Safety and trust
 
-- No independent security audit. Test network only.
-- Anyone can create an event under any name. ChainPass does not verify organizers.
-- The organizer controls event stages and is trusted to run the event. They can postpone it, or end it after the start time without opening check-in. If they never end or cancel it, ticket money stays locked.
-- After a cancellation, each holder gets the original ticket price. Someone who paid more on resale loses the difference.
-- A live QR can be copied while it is valid. The ticket still admits only one person: whoever is checked in first.
-- A holder can give up a ticket by calling the contract directly. It counts as used but never as a gate check-in.
-- Wallet addresses, purchases and check-ins are public on the blockchain.
-- The scanner reads from a single RPC endpoint and trusts its answers. The contract still decides every check-in.
+- No independent security audit. Test networks only. Do not use real money.
+- Customers trust the platform to judge events. It could approve a fake event, or mark a failed event as completed. It cannot send escrow anywhere except the organizer, the disclosed fee and ticket owners.
+- One wallet holds every platform role after deployment. Real money needs a multisig and separate wallets.
+- After a cancellation, a resale buyer gets the original price plus held fees, not the premium the seller received. The website shows the amount before purchase.
+- If the token issuer blocks the payout address, settlement fails and the money stays in escrow.
+- Events cannot be postponed or edited after approval. Cancel and create a new one.
+- Wallet addresses and purchases are public on the blockchain.
+
+## Legal
+
+No legal review has been done. Holding customer money, stablecoins, PKR payments, refunds and personal data may all be regulated in Pakistan. Get advice before any real use.
+
+## Server
+
+- Accounts, event descriptions, listings, staff codes and entries live in one SQLite file in `server/data`. There are no automatic backups. Losing it loses the entry record, but not tickets or money.
+- It needs a host with a permanent disk. Vercel cannot run it. A hosted server or database may cost money and needs approval.
+- Organizer accounts have no password reset, email check or two-factor sign-in.
+- Attempt limits are kept in memory, per server process. Behind a proxy, all visitors would share one address and one limit until the server is set up to read the proxy's header.
+- Use HTTPS and `SECURE_COOKIES=true` anywhere except your own computer.
 
 ## At the gate
 
-- Each check-in is a transaction. Expect roughly 12 seconds or more on Sepolia, and staff need test ETH for fees.
-- Offline check-in is not possible by design.
-- On a phone, the wallet and website must run together, usually in the wallet app's built-in browser. Camera access there is untested; **Use a photo instead** is the backup.
+- Staff need a working connection. There is no offline check-in.
+- Check-in status is off-chain: see [QR verification design](QR_VERIFICATION_DESIGN.md).
+- A guest needs their wallet and a connection to make a QR.
+- Smart contract wallets can buy tickets but cannot make an entry QR yet.
+- Phone cameras are untested. **Use a photo instead** is the backup, and camera access needs HTTPS.
 
 ## Scale
 
 - The website reloads all events and their tickets every 15 seconds. This suits a demo, not thousands of tickets.
-- The default public endpoint may limit traffic. Set `REACT_APP_RPC_URL` to a dedicated endpoint for a larger demo.
-- `EventCreator` is 313 bytes below the contract size limit. New contract features will need a different deployment pattern, such as minimal proxies.
-- Creating an event uses about 31 million gas on Sepolia, by estimate. This costs little test ETH but would matter on a paid network.
+- Free RPC endpoints limit traffic and drop old logs. The server saves resale history as it reads it, so a long gap in running it could miss old resales.
 
 ## Maintenance
 
-- Create React App is no longer maintained, and `npm audit` still reports problems in older dependencies, with none critical in the website's runtime packages. The two high ones are in `ws`, which ethers 5 uses only under Node.js, not in the browser. Move to a current build tool before any production use.
+- Create React App is no longer maintained. `npm audit` reports problems in older dependencies, with none critical in the website's runtime packages.
 - Hardhat 2.12 does not officially support Node 26.
+- The server uses Node's built-in SQLite, so it needs a recent Node version.
