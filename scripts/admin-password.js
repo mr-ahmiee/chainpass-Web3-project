@@ -4,11 +4,16 @@ const { hashPassword } = require("../server/auth");
 const { ask, askSecret, saveSettings } = require("./settings");
 
 (async () => {
-  const email = (await ask("Admin email: ")).trim().toLowerCase();
-  if (!/^[^\s@]+@[^\s@]+$/.test(email)) throw new Error("Enter an email address. It is only used to sign in.");
-  const password = await askSecret("New password (at least 12 characters, not shown while you type): ");
-  if (password.length < 12 || password.length > 200) throw new Error("Use 12 to 200 characters.");
-  if ((await askSecret("The same password again: ")) !== password) throw new Error("The passwords are different. Nothing was changed.");
-  saveSettings({ ADMIN_EMAIL: email, ADMIN_PASSWORD_HASH: await hashPassword(password) });
-  console.log("Saved in .env. Restart the server. Older admin sessions no longer work.");
+  let email = "";
+  while (!/^[^\s@]+@[^\s@]+$/.test(email)) email = (await ask("Admin email: ")).trim().toLowerCase();
+  // Asks again instead of stopping, so one mistake does not mean starting over
+  for (;;) {
+    const password = await askSecret("New password, at least 12 characters: ");
+    if (password.length < 12 || password.length > 200) { console.log("That has to be 12 to 200 characters. Try again."); continue; }
+    if ((await askSecret("The same password again: ")) !== password) { console.log("The two were different. Try again."); continue; }
+    saveSettings({ ADMIN_EMAIL: email, ADMIN_PASSWORD_HASH: await hashPassword(password) });
+    break;
+  }
+  console.log("Saved. The password itself is not stored, so remember it.");
+  process.exit(0);
 })().catch((error) => { console.error(error.message); process.exitCode = 1; });

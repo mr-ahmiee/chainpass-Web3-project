@@ -17,29 +17,50 @@ function saveSettings(values) {
   fs.writeFileSync(FILE, text, { mode: 0o600 });
 }
 
+// Input that comes from another program instead of a person, for tests
 const lines = [];
 const waiting = [];
-let terminal = null;
-let hidden = false;
-function nextLine() {
-  if (!terminal) {
-    // What is typed at a password question is not printed
-    const output = new (require("stream").Writable)({ write: (chunk, _, done) => { if (!hidden) process.stdout.write(chunk); done(); } });
-    terminal = readline.createInterface({ input: process.stdin, output, terminal: Boolean(process.stdin.isTTY) });
-    terminal.on("line", (line) => (waiting.length ? waiting.shift()(line) : lines.push(line)));
-    terminal.on("SIGINT", () => process.exit(1));
+let piped = null;
+function nextPiped() {
+  if (!piped) {
+    piped = readline.createInterface({ input: process.stdin });
+    piped.on("line", (line) => (waiting.length ? waiting.shift()(line) : lines.push(line)));
   }
   return lines.length ? Promise.resolve(lines.shift()) : new Promise((resolve) => waiting.push(resolve));
 }
-async function ask(question, secret = false) {
+
+/** Reads one line key by key. A secret shows a star for each character. */
+function nextTyped(secret) {
+  const { stdin, stdout } = process;
+  return new Promise((resolve) => {
+    const text = [];
+    const show = (part) => stdout.write(secret ? "*".repeat(part.length) : part.join(""));
+    const onData = (chunk) => {
+      for (const key of chunk.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, "")) {
+        if (key === "\r" || key === "\n") {
+          stdin.off("data", onData);
+          stdin.setRawMode(false);
+          stdin.pause();
+          stdout.write("\n");
+          return resolve(text.join(""));
+        }
+        if (key === "\u0003") { stdout.write("\n"); process.exit(1); }
+        if (key === "\u007f" || key === "\b") {
+          if (text.length) { text.pop(); stdout.write("\b \b"); }
+        } else if (key >= " ") { text.push(key); show([key]); }
+      }
+      return undefined;
+    };
+    stdin.setEncoding("utf8");
+    stdin.setRawMode(true);
+    stdin.on("data", onData);
+    // Keeps the program open until the answer is complete
+    stdin.resume();
+  });
+}
+function ask(question, secret = false) {
   process.stdout.write(question);
-  hidden = secret;
-  const answer = await nextLine();
-  hidden = false;
-  if (secret) process.stdout.write("\n");
-  // Lets the program end when there are no more questions
-  process.stdin.unref?.();
-  return answer;
+  return process.stdin.isTTY ? nextTyped(secret) : nextPiped();
 }
 
 module.exports = { FILE, ask, askSecret: (question) => ask(question, true), saveSettings, setting };
