@@ -1,22 +1,29 @@
 {
   "31337": {
     "network": "Hardhat Local",
-    "tickets": "0x172076E0166D1F9Cc711C77Adf8488051744980C",
-    "token": "0xf4B146FbA71F41E0592668ffbF264F1D186b2Ca8",
+    "tickets": "0x5067457698Fd6Fa1C6964e416b3f42713513B3dD",
+    "token": "0xe8D2A1E88c91DCd5433208d4152Cc4F399a7e91d",
+    "platform": "0x18E317A7D70d8fBf8e6E893616b52390EbBdb629",
     "transactions": {
-      "tickets": "0x997b95e906ffd943e5bcd99f3faf530032b4718fa08691add009195822e0a010",
-      "token": "0x52fb531550ca78afc9cbd282d4cabac6f2f7e4b50433329130d2e95d2841f030"
+      "tickets": "0x08307e442484ecadd824843bd5a3fc55b74388da114ed4f51f4f258c280e22c5",
+      "token": "0x154f2b3c20a09cc4cbffc17717d75bded021c4f59d12b087861c3fa18470e6a9",
+      "platform": "0x3daf97c07b997ec8ae36ccc3902306778b0b04033eb3ef807116acadfe2206a5"
     },
     "constructorArguments": {
       "MockUSDT": [],
       "ChainPassTickets": [
-        "0xf4B146FbA71F41E0592668ffbF264F1D186b2Ca8",
+        "0xe8D2A1E88c91DCd5433208d4152Cc4F399a7e91d",
         "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
         600
+      ],
+      "PlatformWallet": [
+        "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
+        "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
+        "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266"
       ]
     },
-    "block": 104,
-    "deployedAt": "2026-12-22T19:46:53.077Z"
+    "block": 139,
+    "deployedAt": "2026-12-22T20:13:24.516Z"
   },
   "11155111": {
     "network": "Sepolia",
