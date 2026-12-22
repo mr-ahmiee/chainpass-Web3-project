@@ -14,10 +14,10 @@ module.exports = {
       { version: "0.8.17", settings: { optimizer: { enabled: true, runs: 1 }, viaIR: true } },
     ],
     overrides: {
-      // Used for every purchase, so optimized for cheap calls
+      // The highest setting for cheap calls that still fits the contract size limit
       "contracts/ChainPassTickets.sol": {
         version: "0.8.17",
-        settings: { optimizer: { enabled: true, runs: 1000 }, viaIR: true },
+        settings: { optimizer: { enabled: true, runs: 50 }, viaIR: true },
       },
     },
   },

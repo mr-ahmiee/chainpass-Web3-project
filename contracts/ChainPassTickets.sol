@@ -64,6 +64,13 @@ contract ChainPassTickets is ERC721, EIP712, AccessControl, ReentrancyGuard {
         uint32 resaleCount;
     }
 
+    /// A ticket type above General. Its resale limits are the General limits scaled by price.
+    struct Tier {
+        uint96 price;
+        uint32 supply;
+        uint32 sold;
+    }
+
     /// Signed by the seller off-chain, so listing a ticket costs no gas
     struct Listing {
         uint ticketId;
@@ -86,6 +93,7 @@ contract ChainPassTickets is ERC721, EIP712, AccessControl, ReentrancyGuard {
         address owner;
         uint refundValue;
         uint listingNonce;
+        uint8 tier;
     }
 
     /// Creates events and marks them completed, cancelled or disputed
@@ -106,6 +114,8 @@ contract ChainPassTickets is ERC721, EIP712, AccessControl, ReentrancyGuard {
     uint public constant RESOLUTION_TIME = 60 days;
     /// Ticket ID = event ID * TICKETS_PER_EVENT + number within the event, from 1
     uint public constant TICKETS_PER_EVENT = 1_000_000;
+    /// Besides General (tier 0): VIP (1) and Platinum (2)
+    uint public constant MAX_EXTRA_TIERS = 2;
 
     IERC20 public immutable token;
     uint public immutable minDisputeWindow;
@@ -115,8 +125,11 @@ contract ChainPassTickets is ERC721, EIP712, AccessControl, ReentrancyGuard {
     uint16 public defaultResaleFeeBps;
     string private baseURI;
 
-    // Event IDs start at 1
+    // Event IDs start at 1. EventData holds the General price and the total supply and sales of all tiers.
     EventData[] private eventList;
+    mapping(uint => Tier[]) private extraTiers;
+    // Two bits per ticket, so most purchases reuse a slot that is already written
+    mapping(uint => uint) private tierBits;
 
     /// Total owed to customers, organizers and the platform across all events
     uint public totalEscrow;
@@ -163,11 +176,36 @@ contract ChainPassTickets is ERC721, EIP712, AccessControl, ReentrancyGuard {
         baseURI = uri;
     }
 
+    /// @notice Event with General tickets only
     function createEvent(EventConfig calldata c, bool activate)
         external
         onlyRole(EVENT_MANAGER_ROLE)
         returns (uint eventId)
     {
+        eventId = _create(c);
+        _open(eventId, activate);
+    }
+
+    /// @notice Event with VIP and optionally Platinum tickets. `c.price` and `c.supply` are for General tickets.
+    function createTieredEvent(EventConfig calldata c, Tier[] calldata tiers, bool activate)
+        external
+        onlyRole(EVENT_MANAGER_ROLE)
+        returns (uint eventId)
+    {
+        require(tiers.length <= MAX_EXTRA_TIERS, "Too many ticket types");
+        eventId = _create(c);
+        uint supply = c.supply;
+        for (uint i = 0; i < tiers.length; i++) {
+            require(tiers[i].price > 0 && tiers[i].supply > 0, "Ticket type is incomplete");
+            supply += tiers[i].supply;
+            extraTiers[eventId].push(Tier(tiers[i].price, tiers[i].supply, 0));
+        }
+        require(supply < TICKETS_PER_EVENT, "Ticket supply is out of range");
+        eventList[eventId - 1].supply = uint32(supply);
+        _open(eventId, activate);
+    }
+
+    function _create(EventConfig calldata c) private returns (uint eventId) {
         require(c.payout != address(0) && c.payout != address(this), "Payout address is required");
         require(c.price > 0, "Price is required");
         require(c.supply > 0 && c.supply < TICKETS_PER_EVENT, "Ticket supply is out of range");
@@ -192,7 +230,11 @@ contract ChainPassTickets is ERC721, EIP712, AccessControl, ReentrancyGuard {
         e.checkInAt = c.checkInAt;
         e.endsAt = c.endsAt;
         e.detailsHash = c.detailsHash;
-        emit EventCreated(eventId, c.payout, c.price, c.supply, c.detailsHash);
+    }
+
+    function _open(uint eventId, bool activate) private {
+        EventData storage e = eventList[eventId - 1];
+        emit EventCreated(eventId, e.payout, e.price, e.supply, e.detailsHash);
         _setState(eventId, e, activate ? State.Active : State.Draft);
     }
 
@@ -273,7 +315,7 @@ contract ChainPassTickets is ERC721, EIP712, AccessControl, ReentrancyGuard {
 
     /// @notice Buy one ticket. Needs a token allowance of at least the price.
     function purchaseTicket(uint eventId) external nonReentrant returns (uint ticketId) {
-        return _purchase(eventId);
+        return _purchase(eventId, 0);
     }
 
     /// @notice Approve and buy in one transaction, for tokens that support EIP-2612
@@ -283,7 +325,21 @@ contract ChainPassTickets is ERC721, EIP712, AccessControl, ReentrancyGuard {
         returns (uint ticketId)
     {
         _usePermit(permit);
-        return _purchase(eventId);
+        return _purchase(eventId, 0);
+    }
+
+    /// @notice Buy a ticket of one type: 0 General, 1 VIP, 2 Platinum
+    function purchaseTier(uint eventId, uint tier) external nonReentrant returns (uint ticketId) {
+        return _purchase(eventId, tier);
+    }
+
+    function purchaseTierWithPermit(uint eventId, uint tier, Permit calldata permit)
+        external
+        nonReentrant
+        returns (uint ticketId)
+    {
+        _usePermit(permit);
+        return _purchase(eventId, tier);
     }
 
     /// @notice Buy a ticket listed by its owner. Payment and ticket change hands together.
@@ -331,7 +387,24 @@ contract ChainPassTickets is ERC721, EIP712, AccessControl, ReentrancyGuard {
 
     /// @notice What the owner of this ticket gets back if the event is cancelled
     function refundValue(uint ticketId) public view returns (uint) {
-        return _event(ticketId / TICKETS_PER_EVENT).price + resaleFeesHeld[ticketId];
+        return tierPrice(ticketId / TICKETS_PER_EVENT, tierOf(ticketId)) + resaleFeesHeld[ticketId];
+    }
+
+    /// @notice 0 General, 1 VIP, 2 Platinum
+    function tierOf(uint ticketId) public view returns (uint) {
+        return (tierBits[ticketId >> 7] >> ((ticketId & 127) * 2)) & 3;
+    }
+
+    function tierPrice(uint eventId, uint tier) public view returns (uint) {
+        return tier == 0 ? _event(eventId).price : extraTiers[eventId][tier - 1].price;
+    }
+
+    /// @notice VIP and Platinum of each event, paged like getEvents
+    function getExtraTiers(uint offset, uint limit) external view returns (Tier[][] memory page) {
+        uint total = eventList.length;
+        if (offset >= total) return page;
+        page = new Tier[][](total - offset < limit ? total - offset : limit);
+        for (uint i = 0; i < page.length; i++) page[i] = extraTiers[offset + i + 1];
     }
 
     function eventCount() external view returns (uint) {
@@ -358,7 +431,7 @@ contract ChainPassTickets is ERC721, EIP712, AccessControl, ReentrancyGuard {
         for (uint i = 0; i < page.length; i++) {
             uint id = eventId * TICKETS_PER_EVENT + offset + i + 1;
             address owner = _ownerOf(id);
-            page[i] = TicketView(id, owner, owner == address(0) ? 0 : refundValue(id), listingNonce[id]);
+            page[i] = TicketView(id, owner, owner == address(0) ? 0 : refundValue(id), listingNonce[id], uint8(tierOf(id)));
         }
     }
 
@@ -372,21 +445,55 @@ contract ChainPassTickets is ERC721, EIP712, AccessControl, ReentrancyGuard {
 
     // --- Internal -----------------------------------------------------------
 
-    function _purchase(uint eventId) private returns (uint ticketId) {
+    function _purchase(uint eventId, uint tier) private returns (uint ticketId) {
         EventData storage e = _inState(eventId, State.Active);
         require(block.timestamp < e.endsAt, "Event has ended");
         uint number = uint(e.sold) + 1;
-        require(number <= e.supply, "Sold out");
-        uint price = e.price;
+        uint price = _reserve(e, eventId, tier);
 
         e.sold = uint32(number);
         e.ticketEscrow += uint128(price);
         totalEscrow += price;
         ticketId = eventId * TICKETS_PER_EVENT + number;
+        if (tier > 0) tierBits[ticketId >> 7] |= tier << ((ticketId & 127) * 2);
 
         _collect(price);
         emit TicketPurchased(eventId, ticketId, msg.sender, price);
         _safeMint(msg.sender, ticketId);
+    }
+
+    /// @dev Checks that the ticket type is not sold out and returns its price
+    function _reserve(EventData storage e, uint eventId, uint tier) private returns (uint) {
+        Tier[] storage tiers = extraTiers[eventId];
+        if (tier > 0) {
+            require(tier <= tiers.length, "Ticket type does not exist");
+            Tier storage t = tiers[tier - 1];
+            require(t.sold < t.supply, "Sold out");
+            t.sold++;
+            return t.price;
+        }
+        uint sold = e.sold;
+        uint supply = e.supply;
+        for (uint i = 0; i < tiers.length; i++) {
+            sold -= tiers[i].sold;
+            supply -= tiers[i].supply;
+        }
+        require(sold < supply, "Sold out");
+        return e.price;
+    }
+
+    /// @dev Reverts if a resale price is outside the limits, which grow with the price of the ticket type
+    function _checkResalePrice(EventData storage e, uint eventId, uint ticketId, uint price) private view {
+        uint tier = tierOf(ticketId);
+        uint lowest = e.minResalePrice;
+        uint highest = e.maxResalePrice;
+        if (tier > 0) {
+            uint p = extraTiers[eventId][tier - 1].price;
+            lowest = (lowest * p) / e.price;
+            highest = (highest * p) / e.price;
+        }
+        require(price >= lowest, "Resale price is below the minimum");
+        require(price <= highest, "Resale price is above the maximum");
     }
 
     function _buyListed(Listing calldata l, bytes calldata signature) private {
@@ -395,8 +502,7 @@ contract ChainPassTickets is ERC721, EIP712, AccessControl, ReentrancyGuard {
         address seller = ownerOf(l.ticketId);
         require(block.timestamp < e.checkInAt, "Resale has closed for this event");
         require(e.maxResalePrice > 0, "Resale is not allowed for this event");
-        require(l.price >= e.minResalePrice, "Resale price is below the minimum");
-        require(l.price <= e.maxResalePrice, "Resale price is above the maximum");
+        _checkResalePrice(e, eventId, l.ticketId, l.price);
         require(block.timestamp <= l.expiry, "Listing has expired");
         require(l.expiry <= block.timestamp + MAX_LISTING_TIME, "Listing lasts too long");
         require(l.nonce == listingNonce[l.ticketId], "Listing is no longer valid");
