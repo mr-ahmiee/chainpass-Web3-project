@@ -1,9 +1,9 @@
 import { useState } from "react";
-import { Button, Flex, FormControl, FormLabel, Input, Select, SimpleGrid } from "@chakra-ui/react";
+import { Box, Button, Flex, FormControl, FormLabel, Input, Select, SimpleGrid } from "@chakra-ui/react";
 import { Link } from "react-router-dom";
-import { EmptyState, EventCard, Page, Ready } from "../components/ui";
+import { EmptyState, EventCard, Page, RateNote, Ready } from "../components/ui";
 import { useChainPass } from "../context/ChainPass";
-import { STAGE } from "../lib/chain";
+import { STATE } from "../lib/chain";
 
 export default function Events() {
   const { events } = useChainPass();
@@ -12,13 +12,13 @@ export default function Events() {
 
   const text = search.trim().toLowerCase();
   const visible = (events || [])
-    .filter((e) => e.stage !== STAGE.PREP)
-    .filter((e) => show === "all" || e.stage === STAGE.ACTIVE)
+    .filter((e) => e.state !== STATE.DRAFT)
+    .filter((e) => show === "all" || e.onSale)
     .filter((e) => `${e.name} ${e.venue}`.toLowerCase().includes(text))
-    .sort((a, b) => a.date - b.date);
+    .sort((a, b) => a.startsAt - b.startsAt);
 
   return (
-    <Page title="Events" intro="Every listing is read live from the blockchain.">
+    <Page title="Events" intro="Prices are in USDT. Tickets left are read live from the blockchain.">
       <Ready>
         <Flex gap={4} mb={8} direction={{ base: "column", sm: "row" }}>
           <FormControl maxW={{ sm: "340px" }}>
@@ -35,13 +35,14 @@ export default function Events() {
         </Flex>
         {visible.length ? (
           <SimpleGrid columns={{ base: 1, sm: 2, lg: 3 }} spacing={6}>
-            {visible.map((e) => <EventCard key={e.address} event={e} to={`/events/${e.address}`} />)}
+            {visible.map((e) => <EventCard key={e.id} event={e} to={`/events/${e.id}`} />)}
           </SimpleGrid>
         ) : (
-          <EmptyState title="No events found" action={<Button as={Link} to="/organizer/new">Create an event</Button>}>
-            {text ? "Try another search." : "Nothing is on sale right now. Organizers can create the first event."}
+          <EmptyState title="No events found" action={<Button as={Link} to="/organizer/new">Request an event</Button>}>
+            {text ? "Try another search." : "Nothing is on sale right now. Organizers can request the first event."}
           </EmptyState>
         )}
+        <Box mt={6}><RateNote /></Box>
       </Ready>
     </Page>
   );

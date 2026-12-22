@@ -6,6 +6,8 @@ import { NavLink, Link as RouterLink, useLocation } from "react-router-dom";
 import { CHAIN, IS_DEPLOYED, explorerAddress } from "../config";
 import { useChainPass } from "../context/ChainPass";
 import { shortAddress } from "../lib/chain";
+import { formatUsdt } from "../lib/money";
+import { useGetTestMoney } from "./PayButton";
 import { Logo } from "./ui";
 
 const LINKS = [
@@ -20,8 +22,9 @@ const NavItem = ({ to, children, ...props }) => (
 );
 
 function WalletButton() {
-  const { account, connect, connecting } = useChainPass();
+  const { account, connect, connecting, balance } = useChainPass();
   const { onCopy, hasCopied } = useClipboard(account || "");
+  const getTestMoney = useGetTestMoney();
   if (!account) {
     return <Button size="sm" onClick={() => connect()} isLoading={connecting} loadingText="Check wallet">Connect wallet</Button>;
   }
@@ -29,6 +32,8 @@ function WalletButton() {
     <Menu placement="bottom-end">
       <MenuButton as={Button} size="sm" variant="outline" fontFamily="mono">{shortAddress(account)}</MenuButton>
       <MenuList zIndex={20}>
+        {balance && <Text px={3} py={2} fontSize="sm" fontWeight={700}>{formatUsdt(balance)}</Text>}
+        <MenuItem onClick={getTestMoney}>Get 1,000 test mUSDT</MenuItem>
         <MenuItem onClick={onCopy} closeOnSelect={false}>{hasCopied ? "Address copied" : "Copy address"}</MenuItem>
         <MenuItem onClick={() => connect({ chooseAccount: true })}>Use another account</MenuItem>
         {CHAIN.explorer && <MenuItem as="a" href={explorerAddress(account)} target="_blank" rel="noreferrer">View on Etherscan</MenuItem>}
@@ -43,7 +48,7 @@ const Banner = ({ children, ...props }) => (
 
 export default function Layout({ children }) {
   const { pathname } = useLocation();
-  const { wrongNetwork, switchNetwork, events, loadError } = useChainPass();
+  const { wrongNetwork, switchNetwork, events, loadError, serverDown } = useChainPass();
   const { isOpen, onToggle, onClose } = useDisclosure();
 
   useEffect(() => {
@@ -55,7 +60,7 @@ export default function Layout({ children }) {
     <Flex direction="column" minH="100vh">
       <Link href="#main" position="absolute" left="-999px" _focus={{ left: 4, top: 2, zIndex: 30, bg: "white", p: 2 }}>Skip to content</Link>
       <Box bg="navy.900" color="navy.100" textAlign="center" fontSize="xs" fontWeight={600} py={1.5} px={4}>
-        {CHAIN.name} test network. Payments use test ETH with no real value.
+        {CHAIN.name} test network. Payments use Mock USDT, test money with no real value.
       </Box>
       <Box as="header" bg="white" borderBottom="1px solid" borderColor="navy.100" position="sticky" top={0} zIndex={10}>
         <Flex maxW="1160px" mx="auto" px={{ base: 4, md: 8 }} h="64px" align="center" justify="space-between">
@@ -83,6 +88,7 @@ export default function Layout({ children }) {
         </Banner>
       )}
       {events && loadError && <Banner>Live updates paused, so figures may be out of date. {loadError}</Banner>}
+      {serverDown && !loadError && <Banner>The ChainPass server is offline. Event details, resale and check-in are unavailable. Tickets and refunds still work.</Banner>}
       <Box as="main" id="main" flex="1">{children}</Box>
       <Box as="footer" bg="navy.900" color="navy.200" mt={12}>
         <Container maxW="1160px" px={{ base: 4, md: 8 }} py={10}>
@@ -92,7 +98,7 @@ export default function Layout({ children }) {
               <Text mt={3} fontSize="sm">Event tickets you own, resell within fair limits, and verify at the door.</Text>
             </Box>
             <HStack spacing={5} fontSize="sm" flexWrap="wrap" align="flex-start">
-              {LINKS.map(([to, label]) => <Link key={to} as={RouterLink} to={to}>{label}</Link>)}
+              {[...LINKS, ["/admin", "Admin"]].map(([to, label]) => <Link key={to} as={RouterLink} to={to}>{label}</Link>)}
             </HStack>
           </Flex>
           <Text mt={8} pt={6} borderTop="1px solid" borderColor="navy.700" fontSize="xs">

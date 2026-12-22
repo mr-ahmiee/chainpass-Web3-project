@@ -118,8 +118,8 @@ function createApp(config, overrides = {}) {
   // --- Shared reads
 
   /** Joins on-chain events to their descriptions. The hash in the contract proves which request each event came from. */
-  async function linkedEvents() {
-    const events = await chain.events();
+  async function linkedEvents(atLeast) {
+    const events = await chain.events(atLeast);
     for (const event of events) {
       db.run("UPDATE requests SET event_id = ?, status = 'live' WHERE details_hash = ? AND payout = ? AND event_id IS NULL",
         event.id, event.detailsHash, event.payout);
@@ -171,8 +171,8 @@ function createApp(config, overrides = {}) {
     "GET /api/status": async () => ({ network: config.network, chainId: config.chainId, contract: config.contract, time: seconds() }),
     "GET /api/rate": async () => ({ pkr: await getRate() }),
 
-    "GET /api/events": async () => {
-      await linkedEvents();
+    "GET /api/events": async (req, { count }) => {
+      await linkedEvents(Number(count) || 0);
       // Details stay as the exact text that was hashed, so the website can check them against the contract
       return { events: db.all("SELECT event_id AS id, details FROM requests WHERE event_id IS NOT NULL") };
     },
@@ -231,7 +231,9 @@ function createApp(config, overrides = {}) {
     },
     "GET /api/organizer/events/:id/report": async (req, { id }) => {
       const user = organizer(req);
-      db.get("SELECT 1 FROM requests WHERE event_id = ? AND organizer_id = ?", Number(id), user.id) || fail(404, "Event not found.");
+      const owns = () => db.get("SELECT 1 FROM requests WHERE event_id = ? AND organizer_id = ?", Number(id), user.id);
+      if (!owns()) await linkedEvents();
+      check(owns(), "Event not found.", 404);
       return report(Number(id));
     },
 
@@ -359,6 +361,9 @@ function createApp(config, overrides = {}) {
       check(event.maxResalePrice.gte(listing.price) && event.minResalePrice.lte(listing.price), "The price is outside the allowed range.");
       check(nonce.eq(listing.nonce), "This listing is out of date. Try again.");
       check(owner && chain.listingSigner(listing, String(body.signature)) === owner, "The listing was not signed by the ticket owner.", 403);
+      // An earlier signature stays valid on-chain until it expires or is cancelled, so a new price must not hide it
+      const earlier = db.get("SELECT 1 FROM listings WHERE ticket_id = ? AND nonce = ? AND expiry > ?", listing.ticketId, listing.nonce, seconds());
+      check(!earlier, "This ticket is already listed. Remove that listing first.", 409);
       db.run(`INSERT INTO listings VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (ticket_id) DO UPDATE SET
         seller = excluded.seller, price = excluded.price, nonce = excluded.nonce, expiry = excluded.expiry, signature = excluded.signature, created_at = excluded.created_at`,
         listing.ticketId, eventId, owner, listing.price, listing.nonce, listing.expiry, String(body.signature), seconds());
@@ -384,22 +389,23 @@ function createApp(config, overrides = {}) {
     return { method, handler, pattern: new RegExp(`^${route.replace(":id", "(?<id>\\d{1,15})")}$`) };
   });
 
-  async function handleApi(req, res, pathname) {
+  async function handleApi(req, res, { pathname, searchParams }) {
     const route = compiled.find((r) => r.method === req.method && r.pattern.test(pathname));
     if (!route) fail(404, "Not found.");
     // Browsers cannot send JSON across sites without permission, which this server never gives
     if (req.method === "POST") check((req.headers["content-type"] || "").startsWith("application/json"), "Send JSON.", 415);
     if (/login|register|challenge/.test(pathname)) check(addressLimit(req.ip), "Too many attempts. Wait 15 minutes and try again.", 429);
     const body = req.method === "POST" ? await readJson(req) : undefined;
-    return route.handler(req, { ...route.pattern.exec(pathname).groups }, body, res);
+    return route.handler(req, { count: searchParams.get("count"), ...route.pattern.exec(pathname).groups }, body, res);
   }
 
   const server = http.createServer(async (req, res) => {
     req.ip = req.socket.remoteAddress;
     try {
-      const { pathname } = new URL(req.url, "http://localhost");
+      const url = new URL(req.url, "http://localhost");
+      const { pathname } = url;
       if (!pathname.startsWith("/api/") && pathname !== "/api") return serveWebsite(config, pathname, res);
-      send(res, 200, await handleApi(req, res, pathname));
+      send(res, 200, await handleApi(req, res, url));
     } catch (error) {
       if (error instanceof HttpError) return send(res, error.status, { error: error.message });
       if (error instanceof ChainUnavailable) return send(res, 503, { error: `${config.network} could not be reached. Try again.` });

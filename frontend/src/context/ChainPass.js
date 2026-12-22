@@ -2,7 +2,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { ethers } from "ethers";
 import { Link, useToast } from "@chakra-ui/react";
 import { CHAIN, CHAIN_ID, IS_DEPLOYED, explorerTx } from "../config";
-import { errorMessage, isUserRejection, loadEvents, readProvider } from "../lib/chain";
+import { api } from "../lib/api";
+import { errorMessage, isUserRejection, loadEvents, readProvider, tokenContract } from "../lib/chain";
 
 const Context = createContext(null);
 export const useChainPass = () => useContext(Context);
@@ -28,6 +29,9 @@ export function ChainPassProvider({ children }) {
   const [events, setEvents] = useState(null);
   const [loadError, setLoadError] = useState(null);
   const [version, setVersion] = useState(0);
+  const [serverDown, setServerDown] = useState(false);
+  const [rate, setRate] = useState(null);
+  const [balance, setBalance] = useState(null);
   const latestLoad = useRef(0);
 
   // --- Wallet -------------------------------------------------------------
@@ -126,9 +130,11 @@ export function ChainPassProvider({ children }) {
     if (!IS_DEPLOYED) return;
     const load = ++latestLoad.current;
     try {
-      const next = await loadEvents(account);
+      const [next, funds] = await Promise.all([loadEvents(), account ? tokenContract().balanceOf(account) : null]);
       if (load !== latestLoad.current) return;
-      setEvents(next);
+      setEvents(next.events);
+      setServerDown(next.serverDown);
+      setBalance(funds);
       setLoadError(null);
       setVersion((v) => v + 1);
     } catch (error) {
@@ -141,6 +147,14 @@ export function ChainPassProvider({ children }) {
     const timer = setInterval(() => document.visibilityState === "visible" && refresh(), REFRESH_MS);
     return () => clearInterval(timer);
   }, [refresh]);
+
+  // The PKR rate is only a guide, so a failure just hides it
+  useEffect(() => {
+    const load = () => api.get("/rate").then(({ pkr }) => setRate(pkr), () => {});
+    load();
+    const timer = setInterval(load, 5 * 60 * 1000);
+    return () => clearInterval(timer);
+  }, []);
 
   // --- Transactions -------------------------------------------------------
 
@@ -198,10 +212,13 @@ export function ChainPassProvider({ children }) {
       showError,
       events,
       loadError,
+      serverDown,
+      rate,
+      balance,
       refresh,
       version,
     }),
-    [account, connecting, connect, switchNetwork, walletChainId, getSigner, transact, showError, events, loadError, refresh, version]
+    [account, connecting, connect, switchNetwork, walletChainId, getSigner, transact, showError, events, loadError, serverDown, rate, balance, refresh, version]
   );
 
   return <Context.Provider value={value}>{children}</Context.Provider>;

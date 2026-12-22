@@ -46,9 +46,11 @@ function createChain(config) {
 
     event: (eventId) => read(() => contract.getEvent(eventId)),
 
-    /** Every event, cached for a moment because each page needs it */
-    events() {
-      if (Date.now() - cache.at > 3000 || !cache.promise) {
+    /** Every event, cached for a moment because each page needs it. A caller that knows of more events gets a fresh list. */
+    async events(atLeast = 0) {
+      const age = Date.now() - cache.at;
+      const known = cache.promise ? (await cache.promise).length : 0;
+      if (!cache.promise || age > 3000 || (known < atLeast && age > 300)) {
         const promise = read(async () => {
           const all = [];
           for (;;) {

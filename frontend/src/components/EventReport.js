@@ -1,0 +1,61 @@
+import { Heading, SimpleGrid, Stack, Td, Text, Tr } from "@chakra-ui/react";
+import { STATE, formatDate, percent, ticketNumber } from "../lib/chain";
+import { formatUsdt } from "../lib/money";
+import { Address, Card, DataTable, Loading, Notice, Stat } from "./ui";
+
+/** Where all the money of one event is. Read from the contract. */
+export function MoneyStats({ event }) {
+  const share = event.ticketEscrow.sub(event.ticketEscrow.mul(event.feeBps).div(10000)).add(event.royaltyEscrow);
+  const cancelled = event.state === STATE.CANCELLED;
+  return (
+    <SimpleGrid columns={{ base: 1, sm: 2, lg: 4 }} spacing={4}>
+      <Stat label="Tickets sold" value={`${event.sold} of ${event.supply}`} note={`${formatUsdt(event.price)} each`} />
+      <Stat label="Held in escrow" value={formatUsdt(event.escrow)} note={cancelled ? "Owed to ticket holders" : event.state === STATE.SETTLED ? "Everything was paid out" : "Locked until settlement or refund"} />
+      {cancelled ? (
+        <Stat label="Refunded" value={formatUsdt(event.refunded)} />
+      ) : event.state === STATE.SETTLED ? (
+        <Stat label="Paid to organizer" value={formatUsdt(event.paidToOrganizer)} note={`Platform received ${formatUsdt(event.paidToPlatform)}`} />
+      ) : (
+        <Stat label="Organizer's share" value={formatUsdt(share)} note={`After the ${percent(event.feeBps)} platform fee, with royalties`} />
+      )}
+      <Stat label="Resales" value={event.resaleCount} note={`${formatUsdt(event.resaleVolume)} in total, ${percent(event.royaltyBps)} royalty`} />
+    </SimpleGrid>
+  );
+}
+
+export function EventTables({ report, error }) {
+  if (!report) return error ? <Notice status="error">{error}</Notice> : <Loading label="Loading tickets" />;
+  const { tickets, resales } = report;
+  return (
+    <Stack spacing={6}>
+      <Card>
+        <Heading as="h2" size="md" mb={1}>Sold tickets</Heading>
+        <Text color="navy.500" mb={4}>{report.checkedIn} checked in. Entry records are kept by the ChainPass server, not on the blockchain.</Text>
+        {!tickets.length ? <Text color="navy.500">No tickets sold yet.</Text> : (
+          <DataTable head={["Ticket", "Owner", "Entry"]}>
+            {tickets.map((t) => (
+              <Tr key={t.id}>
+                <Td>#{ticketNumber(t.id)}</Td><Td>{t.owner ? <Address value={t.owner} /> : "Refunded"}</Td>
+                <Td>{t.checkedInAt ? `Checked in ${formatDate(t.checkedInAt)}` : "Not used"}</Td>
+              </Tr>
+            ))}
+          </DataTable>
+        )}
+      </Card>
+      <Card>
+        <Heading as="h2" size="md" mb={4}>Resale history</Heading>
+        {!resales.complete && <Text color="orange.700" mb={3}>The blockchain could not be read just now, so recent resales may be missing.</Text>}
+        {!resales.sales.length ? <Text color="navy.500">No resales yet.</Text> : (
+          <DataTable head={["Ticket", "Price", "Royalty", "Seller", "Buyer"]}>
+            {resales.sales.map((r) => (
+              <Tr key={`${r.txHash}-${r.ticketId}`}>
+                <Td>#{ticketNumber(r.ticketId)}</Td><Td>{formatUsdt(r.price)}</Td><Td>{formatUsdt(r.royalty)}</Td>
+                <Td><Address value={r.seller} /></Td><Td><Address value={r.buyer} /></Td>
+              </Tr>
+            ))}
+          </DataTable>
+        )}
+      </Card>
+    </Stack>
+  );
+}

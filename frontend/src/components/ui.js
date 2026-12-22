@@ -1,10 +1,14 @@
+import { useRef } from "react";
 import {
-  Alert, AlertDescription, AlertIcon, Badge, Box, Button, Center, Flex, Heading, HStack, Image, Link, Spinner, Stack, Text,
+  Alert, AlertDescription, AlertDialog, AlertDialogBody, AlertDialogContent, AlertDialogFooter, AlertDialogHeader, AlertDialogOverlay,
+  AlertIcon, Badge, Box, Button, Center, Flex, FormControl, FormErrorMessage, FormHelperText, FormLabel, Heading, HStack, Image, Link,
+  Spinner, Stack, Table, TableContainer, Tbody, Text, Th, Thead, Tr,
 } from "@chakra-ui/react";
 import { Link as RouterLink } from "react-router-dom";
 import { useChainPass } from "../context/ChainPass";
 import { explorerAddress } from "../config";
-import { STAGE, formatDate, formatEth, shortAddress } from "../lib/chain";
+import { STATE, clock, formatDate, shortAddress } from "../lib/chain";
+import { formatPkr, formatUsdt } from "../lib/money";
 
 export function LogoMark({ size = 32 }) {
   return (
@@ -52,21 +56,49 @@ export const Stat = ({ label, value, note }) => (
   </Card>
 );
 
-export function stageLabel(event) {
-  if (event.stage === STAGE.ACTIVE && event.left === 0) return ["Sold out", "orange"];
+export function stateLabel(event) {
+  if (event.state === STATE.ACTIVE) {
+    if (clock() >= event.endsAt) return ["Ended", "gray"];
+    if (clock() >= event.checkInAt) return ["Check-in open", "blue"];
+    return event.left === 0 ? ["Sold out", "orange"] : ["On sale", "green"];
+  }
   return {
-    [STAGE.PREP]: ["Not on sale yet", "gray"],
-    [STAGE.ACTIVE]: ["On sale", "green"],
-    [STAGE.CHECKIN]: ["Check-in open", "blue"],
-    [STAGE.CANCELLED]: ["Cancelled", "red"],
-    [STAGE.CLOSED]: ["Ended", "gray"],
-  }[event.stage];
+    [STATE.DRAFT]: ["Not on sale yet", "gray"],
+    [STATE.COMPLETED]: ["Completed, awaiting settlement", "purple"],
+    [STATE.CANCELLED]: ["Cancelled", "red"],
+    [STATE.DISPUTED]: ["Under review", "orange"],
+    [STATE.SETTLED]: ["Completed", "gray"],
+  }[event.state];
+}
+
+/** USDT amount with its approximate PKR value */
+export function Price({ value, size = "md", inline = false }) {
+  const { rate } = useChainPass();
+  const pkr = rate && `≈ ${formatPkr(value, rate.rate)}`;
+  if (inline) return <>{formatUsdt(value)}{pkr && ` (${pkr})`}</>;
+  return (
+    <Box>
+      <Text fontWeight={800} fontSize={size === "lg" ? "3xl" : "md"} lineHeight={1.2}>{formatUsdt(value)}</Text>
+      {pkr && <Text fontSize={size === "lg" ? "md" : "xs"} color="navy.500">{pkr}</Text>}
+    </Box>
+  );
+}
+
+export function RateNote() {
+  const { rate } = useChainPass();
+  if (!rate) return <Text fontSize="xs" color="navy.500">The PKR estimate is unavailable right now.</Text>;
+  return (
+    <Text fontSize="xs" color={rate.stale ? "orange.700" : "navy.500"} fontWeight={rate.stale ? 700 : 400}>
+      {rate.stale && "This PKR rate is out of date. "}
+      PKR is an estimate at Rs {rate.rate.toFixed(2)} per USDT, from {rate.source}, updated {formatDate(rate.updatedAt)}. You pay in USDT.
+    </Text>
+  );
 }
 
 export const Pill = (props) => <Badge borderRadius="full" px={3} py={1} textTransform="none" fontWeight={700} {...props} />;
 
 export function StageBadge({ event }) {
-  const [label, colorScheme] = stageLabel(event);
+  const [label, colorScheme] = stateLabel(event);
   return <Pill colorScheme={colorScheme}>{label}</Pill>;
 }
 
@@ -85,7 +117,7 @@ export function imageUrl(uri) {
 const ART = [["#0f2239", "#24a99c"], ["#07453f", "#8edbd2"], ["#214067", "#f2b84b"], ["#17304f", "#ef8a6f"]];
 
 export function EventArt({ event, ...props }) {
-  const seed = parseInt((event.address || "0x0").slice(2, 8), 16) || event.name.length;
+  const seed = Number(event.id) * 137;
   const [background, line] = ART[seed % ART.length];
   const x = 60 + (seed % 280);
   const artwork = (
@@ -110,12 +142,12 @@ export function EventCard({ event, to, sample, footer }) {
       transition="border-color .15s, box-shadow .15s" _hover={to ? { borderColor: "brand.400", boxShadow: "md" } : undefined}>
       <EventArt event={event} h="170px" />
       <Stack p={5} spacing={2} flex="1">
-        <HStack justify="space-between">
+        <HStack justify="space-between" align="flex-start">
           {sample ? <Pill colorScheme="orange">Sample event</Pill> : <StageBadge event={event} />}
-          <Text fontWeight={800}>{formatEth(event.price)}</Text>
+          <Box textAlign="right"><Price value={event.price} /></Box>
         </HStack>
         <Heading as="h3" size="md" overflowWrap="anywhere">{event.name}</Heading>
-        <Text fontSize="sm" color="navy.500">{formatDate(event.date)}</Text>
+        <Text fontSize="sm" color="navy.500">{formatDate(event.startsAt)}</Text>
         <Text fontSize="sm" color="navy.500" noOfLines={1}>{event.venue || "Venue not announced"}</Text>
         {footer || (!sample && (
           <Text fontSize="sm" fontWeight={600} mt="auto" pt={2}>{event.left} of {event.supply} tickets left</Text>
@@ -160,4 +192,44 @@ export function Ready({ wallet = false, purpose, children }) {
   }
   if (!events) return <Loading />;
   return children;
+}
+
+export function Field({ label, help, error, children, ...props }) {
+  return (
+    <FormControl isInvalid={Boolean(error)} {...props}>
+      <FormLabel>{label}</FormLabel>
+      {children}
+      {error ? <FormErrorMessage>{error}</FormErrorMessage> : help && <FormHelperText>{help}</FormHelperText>}
+    </FormControl>
+  );
+}
+
+export const Row = ({ label, children }) => (
+  <Flex justify="space-between" gap={4} py={2.5} borderBottom="1px solid" borderColor="navy.50" _last={{ border: 0 }}>
+    <Text as="dt" color="navy.500">{label}</Text>
+    <Box as="dd" fontWeight={600} textAlign="right" overflowWrap="anywhere">{children}</Box>
+  </Flex>
+);
+
+export const DataTable = ({ head, children }) => (
+  <TableContainer tabIndex={0} maxH="420px" overflowY="auto">
+    <Table size="sm"><Thead><Tr>{head.map((h) => <Th key={h} textTransform="none" letterSpacing={0}>{h}</Th>)}</Tr></Thead><Tbody>{children}</Tbody></Table>
+  </TableContainer>
+);
+
+export function Confirm({ title, children, confirm, danger, onConfirm, onClose, isDisabled }) {
+  const cancel = useRef();
+  return (
+    <AlertDialog isOpen onClose={onClose} leastDestructiveRef={cancel} isCentered>
+      <AlertDialogOverlay />
+      <AlertDialogContent mx={4}>
+        <AlertDialogHeader>{title}</AlertDialogHeader>
+        <AlertDialogBody>{children}</AlertDialogBody>
+        <AlertDialogFooter>
+          <Button ref={cancel} variant="ghost" onClick={onClose}>Go back</Button>
+          <Button ml={3} colorScheme={danger ? "red" : "brand"} isDisabled={isDisabled} onClick={() => { onClose(); onConfirm(); }}>{confirm}</Button>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
 }

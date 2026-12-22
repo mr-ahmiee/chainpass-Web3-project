@@ -1,5 +1,5 @@
 // Browser tests on a private local chain: node e2e/run.js
-// Needs Google Chrome and ffmpeg (for the simulated camera). Uses ports 8546 and 8090.
+// Needs Google Chrome and ffmpeg (for the simulated camera). Uses ports 8546, 8090 and 8091.
 const { spawn, execSync } = require("child_process");
 const fs = require("fs");
 const path = require("path");
@@ -11,7 +11,14 @@ const DEPLOYMENTS = path.join(OUTPUT, "deployments.json");
 const RPC = "http://127.0.0.1:8546";
 const children = [];
 
-const start = (args) => children.push(spawn(process.execPath, args, { cwd: ROOT, stdio: "ignore" }));
+const start = (args, env = {}) =>
+  children.push(
+    spawn(process.execPath, args, {
+      cwd: ROOT,
+      stdio: ["ignore", "ignore", "inherit"],
+      env: { ...process.env, ...env },
+    }),
+  );
 const run = (command, options = {}) =>
   execSync(command, { cwd: ROOT, stdio: "inherit", ...options, env: { ...process.env, ...options.env } });
 
@@ -42,16 +49,20 @@ async function waitFor(url, options) {
     )
   )
     throw new Error("Port 8546 is in use. Stop that program first.");
-  fs.rmSync(OUTPUT, { recursive: true, force: true });
-  fs.mkdirSync(OUTPUT);
+  // KEEP_BUILD=1 skips the website build when only tests changed
+  const keep = process.env.KEEP_BUILD === "1" && fs.existsSync(BUILD);
+  fs.mkdirSync(OUTPUT, { recursive: true });
+  for (const name of fs.readdirSync(OUTPUT)) {
+    if (!(keep && name === "build")) fs.rmSync(path.join(OUTPUT, name), { recursive: true, force: true });
+  }
 
   start(["node_modules/hardhat/internal/cli/bootstrap.js", "node", "--port", "8546"]);
   await waitFor(RPC, chainId);
   run("npx hardhat run scripts/deploy.js --network localhost", {
     env: { LOCAL_RPC_URL: RPC, DEPLOYMENTS_FILE: DEPLOYMENTS },
   });
-  const { eventCreator, eventReader } = JSON.parse(fs.readFileSync(DEPLOYMENTS))[31337];
-  run("npx react-scripts build", {
+  const { tickets, token } = JSON.parse(fs.readFileSync(DEPLOYMENTS))[31337];
+  const build = {
     cwd: path.join(ROOT, "frontend"),
     stdio: ["ignore", "ignore", "inherit"],
     env: {
@@ -59,12 +70,23 @@ async function waitFor(url, options) {
       BUILD_PATH: BUILD,
       REACT_APP_CHAIN_ID: "31337",
       REACT_APP_RPC_URL: RPC,
-      REACT_APP_EVENT_CREATOR: eventCreator,
-      REACT_APP_EVENT_READER: eventReader,
+      REACT_APP_TICKETS: tickets,
+      REACT_APP_TOKEN: token,
     },
+  };
+  if (!keep) run("npx react-scripts build", build);
+  // The server reaches the blockchain through a proxy, so a test can cut only that connection
+  start(["e2e/proxy.js", "8091", RPC]);
+  start(["server/index.js"], {
+    CHAIN_ID: "31337",
+    PORT: "8090",
+    RPC_URL: "http://127.0.0.1:8091",
+    DEPLOYMENTS_FILE: DEPLOYMENTS,
+    DATABASE: path.join(OUTPUT, "server.sqlite"),
+    WEBSITE_DIR: BUILD,
+    FIXED_PKR_RATE: "280",
   });
-  start(["e2e/server.js", BUILD, "8090", "frontend/vercel.json"]);
-  await waitFor("http://localhost:8090/");
+  await waitFor("http://localhost:8090/api/status");
   run("node e2e/flow.js");
   run("node e2e/layout.js");
 })()

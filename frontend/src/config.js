@@ -2,16 +2,8 @@ import deployments from "./contracts/deployments.json";
 
 // Public settings only. Everything here ends up in the browser.
 const CHAINS = {
-  31337: {
-    name: "Hardhat Local",
-    rpcUrl: "http://127.0.0.1:8545",
-    explorer: null,
-  },
-  11155111: {
-    name: "Sepolia",
-    rpcUrl: "https://ethereum-sepolia-rpc.publicnode.com",
-    explorer: "https://sepolia.etherscan.io",
-  },
+  31337: { name: "Hardhat Local", rpcUrl: "http://127.0.0.1:8545", explorer: null },
+  11155111: { name: "Sepolia", rpcUrl: "https://ethereum-sepolia-rpc.publicnode.com", explorer: "https://sepolia.etherscan.io" },
 };
 
 export const CHAIN_ID = Number(process.env.REACT_APP_CHAIN_ID || 31337);
@@ -29,12 +21,13 @@ export const CHAIN = {
 };
 
 export const ADDRESSES = {
-  eventCreator: process.env.REACT_APP_EVENT_CREATOR || deployment.eventCreator,
-  eventReader: process.env.REACT_APP_EVENT_READER || deployment.eventReader,
+  tickets: process.env.REACT_APP_TICKETS || deployment.tickets,
+  token: process.env.REACT_APP_TOKEN || deployment.token,
 };
 
-export const IS_DEPLOYED = Boolean(ADDRESSES.eventCreator && ADDRESSES.eventReader);
-export const IS_LOCAL = CHAIN_ID === 31337;
+export const TOKEN = { symbol: "mUSDT", decimals: 6 };
+
+export const IS_DEPLOYED = Boolean(ADDRESSES.tickets && ADDRESSES.token);
 
 export const explorerTx = (hash) => (CHAIN.explorer ? `${CHAIN.explorer}/tx/${hash}` : null);
 export const explorerAddress = (address) => (CHAIN.explorer ? `${CHAIN.explorer}/address/${address}` : null);

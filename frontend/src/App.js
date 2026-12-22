@@ -11,10 +11,11 @@ const EventDetail = lazy(() => import("./pages/EventDetail"));
 const Resale = lazy(() => import("./pages/Resale"));
 const MyTickets = lazy(() => import("./pages/MyTickets"));
 const Organizer = lazy(() => import("./pages/Organizer"));
-const CreateEvent = lazy(() => import("./pages/CreateEvent"));
-const ManageEvent = lazy(() => import("./pages/ManageEvent"));
+const RequestEvent = lazy(() => import("./pages/RequestEvent"));
+const OrganizerEvent = lazy(() => import("./pages/OrganizerEvent"));
+const Admin = lazy(() => import("./pages/Admin"));
+const AdminEvent = lazy(() => import("./pages/AdminEvent"));
 const Gate = lazy(() => import("./pages/Gate"));
-const Scanner = lazy(() => import("./pages/Scanner"));
 
 const NotDeployed = () => (
   <Page title="Not available yet">
@@ -39,14 +40,15 @@ export default function App() {
         <Routes>
           <Route path="/" element={<Landing />} />
           <Route path="/events" element={live(<Events />)} />
-          <Route path="/events/:address" element={live(<EventDetail />)} />
+          <Route path="/events/:id" element={live(<EventDetail />)} />
           <Route path="/resale" element={live(<Resale />)} />
           <Route path="/tickets" element={live(<MyTickets />)} />
           <Route path="/organizer" element={live(<Organizer />)} />
-          <Route path="/organizer/new" element={live(<CreateEvent />)} />
-          <Route path="/organizer/:address" element={live(<ManageEvent />)} />
+          <Route path="/organizer/new" element={live(<RequestEvent />)} />
+          <Route path="/organizer/events/:id" element={live(<OrganizerEvent />)} />
           <Route path="/gate" element={live(<Gate />)} />
-          <Route path="/gate/:address" element={live(<Scanner />)} />
+          <Route path="/admin" element={live(<Admin />)} />
+          <Route path="/admin/events/:id" element={live(<AdminEvent />)} />
           <Route path="*" element={<NotFound />} />
         </Routes>
       </Suspense>

@@ -45,6 +45,8 @@ async function main() {
   await (await c.setFees(PLATFORM_FEE_BPS, RESALE_FEE_BPS, admin)).wait();
   await (await c.grantRole(await c.EVENT_MANAGER_ROLE(), admin)).wait();
   await (await c.grantRole(await c.SETTLER_ROLE(), admin)).wait();
+  // Where wallets find ticket names and images, for example https://chainpass.example
+  if (process.env.PUBLIC_URL) await (await c.setBaseURI(`${process.env.PUBLIC_URL.replace(/\/$/, "")}/api/tickets/`)).wait();
   if (admin !== deployer.address) {
     const adminRole = await c.DEFAULT_ADMIN_ROLE();
     await (await c.grantRole(adminRole, admin)).wait();

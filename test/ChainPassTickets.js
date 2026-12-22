@@ -419,4 +419,13 @@ describe("ChainPassTickets", function () {
     }
     for (const action of ["create", "buy", "resell", "cancel", "refund", "complete", "settle"]) expect(done[action], action).to.be.above(0);
   });
+
+  it("does not deploy test money outside test networks", async function () {
+    const factory = await ethers.getContractFactory("MockUSDT");
+    await factory.deploy();
+    // This chain is 31337 (0x7a69). Asking for a different ID makes the same guard see an unknown network.
+    expect(factory.bytecode).to.include("7a69");
+    const elsewhere = new ethers.ContractFactory(factory.interface, factory.bytecode.replaceAll("7a69", "7a6a"), factory.signer);
+    await expect(elsewhere.deploy()).to.be.revertedWith("Test networks only");
+  });
 });

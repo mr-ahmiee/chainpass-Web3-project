@@ -1,294 +1,395 @@
-// Full product flow in Chrome: organizer, buyer, resale buyer, gate staff and a stranger
-const { chromium, rpc, check, user, go, connect, done, cam, camBrowser, errors, OUT, fails, RPC } = require("./lib");
-const local = (d) => {
+// Full product flow in Chrome: organizer, admin, buyers, resale, gate staff, refund and settlement
+const { ethers } = require("ethers");
+const fs = require("fs");
+const { chromium, rpc, check, user, go, connect, done, cam, camBrowser, errors, OUT, fails } = require("./lib");
+const PROXY = "http://127.0.0.1:8091";
+const DAY = 86400;
+const { token: TOKEN } = JSON.parse(fs.readFileSync(OUT + "deployments.json"))[31337];
+const local = (seconds) => {
+  const d = new Date(seconds * 1000);
   const p = (n) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
 };
+const shows = (locator) =>
+  locator
+    .first()
+    .waitFor()
+    .then(
+      () => true,
+      () => false,
+    );
+const count = async (a) => Number(await rpc("eth_getTransactionCount", [a, "latest"]));
+const balance = async (a) => {
+  const data = "0x70a08231" + a.slice(2).toLowerCase().padStart(64, "0");
+  return Number(ethers.utils.formatUnits(await rpc("eth_call", [{ to: TOKEN, data }, "latest"]), 6));
+};
+
 (async () => {
   const A = await rpc("eth_accounts");
   const b = await chromium.launch({ channel: "chrome" });
-  const [org, alice, bob, staff, eve] = await Promise.all([1, 2, 3, 4, 5].map((i) => user(b, A[i])));
-  const T0 = (await rpc("eth_getBlockByNumber", ["latest", false])).timestamp;
-  const make = async (name) => {
+  const pages = {};
+  const people = { admin: 0, org: 1, alice: 2, bob: 3, zara: 4, eve: 5 };
+  await Promise.all(Object.entries(people).map(async ([name, i]) => (pages[name] = await user(b, A[i]))));
+  pages.staff = await user(b, null);
+  const { admin, org, alice, bob, zara, eve, staff } = pages;
+  const start = Math.floor(Date.now() / 1000) + 2 * DAY;
+
+  // Moves the blockchain and every open page to the same moment
+  const travel = async (seconds) => {
+    await rpc("evm_setNextBlockTimestamp", [seconds]);
+    await rpc("evm_mine");
+    await Promise.all(Object.values(pages).map((p) => p.context().clock.setSystemTime(seconds * 1000)));
+  };
+  const request = async (name) => {
     await go(org, "/organizer/new");
-    if (await org.getByRole("button", { name: "Connect wallet" }).count()) await connect(org);
-    const f = (l) => org.getByLabel(l);
+    const f = (label) => org.getByLabel(label);
     await f("Event title").fill(name);
-    await f("Ticket code").fill("CMN");
     await f("Description").fill("A night of live student bands.");
     await f("Venue").fill("University Auditorium");
-    await f("Date and time").fill(local(new Date(Math.max(Date.now(), T0 * 1000) + 2 * 864e5)));
-    await f("Number of tickets").fill("3");
-    await org.screenshot({ path: OUT + "create.png", fullPage: true });
-    await org.getByRole("button", { name: "Create event" }).click();
-    await org.waitForURL(/organizer\/0x/);
-    return org.url().split("/").pop();
+    await f("Starts").fill(local(start));
+    await f("Check-in opens").fill(local(start - 7200));
+    await f("Ends").fill(local(start + 7200));
+    await f("Ticket price").fill("10");
+    await f("Number of tickets").fill("6");
+    await f("Lowest resale price").fill("5");
+    await f("Highest resale price").fill("15");
+    await f("Payout wallet address").fill(A[1]);
+    await org.screenshot({ path: OUT + "request.png", fullPage: true });
+    await org.getByRole("button", { name: "Send for approval" }).click();
+    await org.waitForURL(/organizer$/);
+    await org.locator("[data-request]", { hasText: name }).waitFor();
   };
+  const approve = async (name) => {
+    const card = admin.locator("[data-request]", { hasText: name });
+    await card.getByRole("button", { name: "Approve" }).click();
+    const dialog = admin.getByRole("alertdialog");
+    await dialog.getByLabel("Time for problem reports before payout").selectOption("600");
+    await dialog.getByRole("button", { name: "Approve and open sales" }).click();
+    await admin.getByRole("article").filter({ hasText: name }).waitFor();
+  };
+  const buy = async (p, n) => {
+    await p.locator("button:visible", { hasText: /^Buy (ticket|another)$/ }).click();
+    await p.getByText(`Ticket #${n} is yours`).locator("visible=true").first().waitFor();
+  };
+  const sell = async (p, id, price) => {
+    await go(p, "/tickets");
+    await p.locator(`[data-ticket='${id}']`).getByRole("button", { name: "Resell" }).click();
+    const dialog = p.getByRole("dialog");
+    await dialog.getByLabel("Your price").fill(price);
+    return dialog;
+  };
+  const list = async (p, dialog) => {
+    await dialog.getByRole("button", { name: "List for resale" }).click();
+    await p.getByRole("button", { name: "Remove from resale" }).waitFor();
+  };
+  const qr = async (p, id, file) => {
+    await go(p, "/tickets");
+    await p.locator(`[data-ticket='${id}']`).getByRole("button", { name: "Show entry QR" }).click();
+    await p.getByRole("button", { name: "Create entry QR" }).click();
+    await p.getByTestId("entry-qr").waitFor();
+    await p.getByTestId("entry-qr").screenshot({ path: OUT + file });
+  };
+  const result = (p) => p.locator("[data-result]");
+  const scanPhoto = async (file) => {
+    await go(staff, "/gate");
+    await staff.getByLabel("Photo of a QR code").setInputFiles(OUT + file);
+    await result(staff).waitFor({ timeout: 30000 });
+    return [await result(staff).getAttribute("data-result"), await result(staff).innerText()];
+  };
+
   try {
-    // validation
+    // --- Organizer and admin
+    await go(org, "/organizer");
+    await org.getByRole("button", { name: "Create an account" }).click();
+    await org.getByLabel("Username").fill("ahmed-events");
+    await org.getByLabel("Password").fill("long enough password");
+    await org.getByRole("button", { name: "Create account" }).click();
+    await org.getByText("No events yet").waitFor();
+    check(
+      "organizer signs up without a wallet",
+      await org.locator("header").getByRole("button", { name: "Connect wallet" }).isVisible(),
+    );
     await go(org, "/organizer/new");
+    await org.getByRole("button", { name: "Send for approval" }).click();
+    check("request form shows errors when empty", await shows(org.getByText("Enter an event title.")));
+    await org.getByLabel("Ticket price").fill("10");
+    check("form shows the PKR estimate", await shows(org.getByText("≈ Rs 2,800")));
+    await request("Campus Music Night");
     await connect(org);
-    await org.getByRole("button", { name: "Create event" }).click();
-    check("create form shows errors when empty", await org.getByText("Enter an event title.").isVisible());
-    const ev = await make("Campus Music Night");
-    check("organizer creates event through the website", /^0x[0-9a-fA-F]{40}$/.test(ev));
-    check(
-      "event starts not on sale",
-      await org
-        .getByText("Not on sale yet")
-        .waitFor()
-        .then(
-          () => true,
-          () => false,
-        ),
-    );
-    await go(alice, "/events/" + ev);
-    await connect(alice);
-    check(
-      "cannot buy before sales open",
-      await alice
-        .locator("text=Ticket sales have not opened yet. >> visible=true")
-        .first()
-        .waitFor()
-        .then(
-          () => true,
-          () => false,
-        ),
-    );
-    await org.getByRole("button", { name: "Open ticket sales" }).click();
-    await done(org, "Open ticket sales");
+    await org.getByRole("button", { name: "Sign to confirm" }).click();
+    check("payout wallet is proved by signature", await shows(org.getByText("Payout address confirmed")));
+    check("proving the payout wallet sends no transaction", (await count(A[1])) === 0);
+
+    await go(eve, "/admin");
+    await connect(eve);
+    await eve.getByRole("button", { name: /Sign in as/ }).click();
+    check("other wallets are refused as admin", await shows(eve.getByText("not a ChainPass admin")));
+    await go(admin, "/admin");
+    await connect(admin);
+    await admin.getByRole("button", { name: /Sign in as/ }).click();
+    await admin.locator("[data-request]").waitFor();
+    await admin.screenshot({ path: OUT + "admin.png", fullPage: true });
+    await approve("Campus Music Night");
+    check("admin approves the event", true);
+
+    // --- Buying with a permit
     await go(alice, "/events");
-    await alice.getByRole("heading", { name: "Campus Music Night" }).waitFor();
-    check("event appears in the public list", true);
-    await go(alice, "/events/" + ev);
-    await alice.getByRole("button", { name: "Buy ticket" }).first().waitFor();
-    await alice.evaluate(() => (window.__reject = "eth_sendTransaction"));
+    check("event is public, in USDT", await shows(alice.getByRole("article").filter({ hasText: "10 mUSDT" })));
+    await go(alice, "/events/1");
+    await connect(alice);
+    await alice.locator("button:visible", { hasText: "Get 1,000 test mUSDT" }).click();
+    await done(alice, "Get test mUSDT");
+    check(
+      "page shows PKR, its source and time",
+      await shows(alice.getByText(/PKR is an estimate at Rs 280\.00.*updated/).locator("visible=true")),
+    );
+    await alice.evaluate(() => (window.__reject = "eth_signTypedData_v4"));
     await alice.locator("button:visible", { hasText: "Buy ticket" }).click();
     await alice.getByText("You declined the request").first().waitFor();
     check("declined purchase shows no success", (await alice.getByText("is yours").count()) === 0);
     await alice.evaluate(() => (window.__reject = null));
-    const buy = async (p, n) => {
-      await p.locator("button:visible", { hasText: /Buy (ticket|another)/ }).click();
-      await p
-        .locator(":visible", { hasText: new RegExp(`Ticket #${n} is yours`) })
-        .first()
-        .waitFor();
-    };
-    await buy(alice, 0);
-    check("customer buys ticket #0", true);
+    let before = await count(A[2]);
     await buy(alice, 1);
+    check("customer buys ticket #1 in exactly one transaction", (await count(A[2])) - before === 1);
+    check("price was paid in mUSDT", (await balance(A[2])) === 990);
+    check("organizer has received nothing yet", (await balance(A[1])) === 0);
+    await buy(alice, 2);
     await alice.screenshot({ path: OUT + "event.png", fullPage: true });
+
+    // --- Buying with a token that has no permit, like USDT on Ethereum
+    await zara.route(
+      (u) => u.port === "8546",
+      (route) => {
+        const body = route.request().postDataJSON();
+        if (body.method !== "eth_call" || body.params[0].data !== "0x3644e515") return route.fallback();
+        return route.fulfill({
+          json: { jsonrpc: "2.0", id: body.id, error: { code: 3, message: "execution reverted", data: "0x" } },
+        });
+      },
+    );
+    await go(zara, "/events/1");
+    await connect(zara);
+    await zara.locator("button:visible", { hasText: "Get 1,000 test mUSDT" }).click();
+    await done(zara, "Get test mUSDT");
+    before = await count(A[4]);
+    await zara.locator("button:visible", { hasText: "Buy ticket" }).click();
+    await zara.getByLabel("Spending limit").fill("5");
+    check(
+      "a limit below the price is refused",
+      await zara.getByRole("button", { name: "Set limit and pay" }).isDisabled(),
+    );
+    await zara.getByLabel("Spending limit").fill("25");
+    await zara.getByRole("button", { name: "Set limit and pay" }).click();
+    await zara.getByText("Ticket #3 is yours").locator("visible=true").first().waitFor();
+    check("without permit, the first purchase takes two transactions", (await count(A[4])) - before === 2);
+    await buy(zara, 4);
+    check("while the limit lasts, the next takes one", (await count(A[4])) - before === 3);
+
+    // --- Resale
     await go(alice, "/tickets");
-    await alice.locator("[data-ticket='0']").waitFor();
+    await alice.locator("[data-ticket='1000001']").waitFor();
     check("both tickets are in My tickets", (await alice.locator("[data-ticket]").count()) === 2);
-    // resale
-    await alice.locator("[data-ticket='0']").getByRole("button", { name: "Resell" }).click();
-    const dlg = alice.getByRole("dialog");
-    await dlg.getByLabel("Your price").fill("0.5");
+    let dialog = await sell(alice, 1000001, "50");
     check(
       "resale price above the limit is refused",
-      await dlg.getByRole("button", { name: "List for resale" }).isDisabled(),
+      await dialog.getByRole("button", { name: "List for resale" }).isDisabled(),
     );
-    await dlg.getByLabel("Your price").fill("0.012");
-    check("seller sees payout after fees", await dlg.getByText("0.01116 ETH").isVisible(), await dlg.innerText());
+    await dialog.getByLabel("Your price").fill("12");
+    check("seller sees earnings after fees", await shows(dialog.getByText("11.16 mUSDT")), await dialog.innerText());
     await alice.screenshot({ path: OUT + "sell.png" });
-    await dlg.getByRole("button", { name: "List for resale" }).click();
-    await done(alice, "List ticket #0");
+    before = await count(A[2]);
+    await list(alice, dialog);
+    check("listing sends no transaction", (await count(A[2])) === before);
     await go(bob, "/resale");
     await connect(bob);
-    await bob.getByRole("button", { name: "Ask to buy" }).click();
-    await done(bob, "Request ticket #0");
+    await bob.locator("header").getByRole("button", { name: /0x/i }).click();
+    await bob.getByRole("menuitem", { name: "Get 1,000 test mUSDT" }).click();
+    await done(bob, "Get test mUSDT");
     check(
-      "buyer waits for approval",
-      await bob
-        .getByText("Waiting for the seller")
-        .waitFor()
-        .then(
-          () => true,
-          () => false,
-        ),
+      "buyer sees the refund value before paying",
+      await shows(bob.getByText(/cancelled you get back 10\.84 mUSDT/)),
     );
-    await go(alice, "/tickets");
-    await alice.getByRole("button", { name: "Approve buyer" }).click();
-    await done(alice, "Approve buyer for ticket #0");
-    await go(bob, "/resale");
-    await bob.getByRole("button", { name: /^Pay 0.012/ }).click();
-    await done(bob, "Buy ticket #0");
+    await bob.screenshot({ path: OUT + "resale.png", fullPage: true });
+    before = [await count(A[3]), await balance(A[2])];
+    await bob.getByRole("button", { name: "Buy for 12 mUSDT" }).click();
+    await done(bob, "Buy ticket #1");
+    check("resale purchase takes one transaction", (await count(A[3])) - before[0] === 1);
+    check("seller is paid 11.16 at once", Math.abs((await balance(A[2])) - before[1] - 11.16) < 1e-9);
     await go(bob, "/tickets");
-    await bob.locator("[data-ticket='0']").waitFor();
-    check("resale moves ticket #0 to the buyer", true);
-    await go(alice, "/tickets");
-    await alice.getByRole("button", { name: "Withdraw" }).click();
-    await done(alice, "Withdraw 0.01116 ETH");
-    check("seller withdraws exact earnings", true);
-    await alice.locator("[data-ticket='1']").getByRole("button", { name: "Resell" }).click();
-    await dlg.getByLabel("Your price").fill("0.01");
-    await dlg.getByRole("button", { name: "List for resale" }).click();
-    await done(alice, "List ticket #1");
+    check("ticket #1 now belongs to the buyer", await shows(bob.locator("[data-ticket='1000001']")));
+    dialog = await sell(alice, 1000002, "10");
+    await list(alice, dialog);
+    before = await count(A[2]);
     await alice.getByRole("button", { name: "Remove from resale" }).click();
-    await done(alice, "Remove ticket #1 from resale");
-    check("listing can be removed", true);
-    // staff
+    await alice.getByRole("alertdialog").getByRole("button", { name: "Remove" }).click();
+    await done(alice, "Remove ticket #2 from resale");
+    check("removing a listing cancels it on the blockchain", (await count(A[2])) - before === 1);
+
+    // --- Second event: resale, then cancellation
+    await request("Startup Expo");
+    await admin.locator("[data-request]", { hasText: "Startup Expo" }).waitFor();
+    await admin.getByRole("button", { name: "Confirm payout address" }).click();
+    dialog = admin.getByRole("alertdialog");
+    await dialog.getByLabel("How you checked it").fill("Video call with the organizer");
+    await dialog.getByRole("button", { name: "Confirm address" }).click();
+    await approve("Startup Expo");
+    check("admin can confirm a payout address without its wallet", true);
+    await go(alice, "/events/2");
+    await buy(alice, 1);
+    await buy(alice, 2);
+    await list(alice, await sell(alice, 2000001, "15"));
+    await go(eve, "/events/2");
+    await eve.locator("button:visible", { hasText: "Get 1,000 test mUSDT" }).click();
+    await done(eve, "Get test mUSDT");
+    await eve.getByRole("button", { name: "Buy for 15 mUSDT" }).click();
+    await done(eve, "Buy ticket #1");
+
+    // --- Gate staff
+    await go(admin, "/admin/events/1");
+    await admin.getByLabel("Staff name").fill("Gate A");
+    await admin.getByRole("button", { name: "Add staff" }).click();
+    const code = await admin.getByTestId("staff-code").innerText();
     await go(staff, "/gate");
-    await connect(staff);
-    check("unassigned staff see no events", await staff.getByText("No events assigned").isVisible());
-    await go(org, "/organizer/" + ev);
-    await org.getByLabel("Staff wallet address").fill("0x123");
-    check("bad staff address is refused", await org.getByRole("button", { name: "Add staff" }).isDisabled());
-    await org.getByLabel("Staff wallet address").fill(A[4]);
-    await org.getByRole("button", { name: "Add staff" }).click();
-    await done(org, "Add gate staff");
-    await go(staff, "/gate/" + ev);
-    check(
-      "scanner is off before check-in opens",
-      await staff
-        .getByText("Check-in is not open")
-        .waitFor()
-        .then(
-          () => true,
-          () => false,
-        ),
-    );
-    await org.getByRole("button", { name: "Open check-in" }).click();
-    await org.getByRole("alertdialog").getByRole("button", { name: "Open check-in" }).click();
-    await done(org, "Open check-in");
-    await go(eve, "/gate/" + ev);
-    await connect(eve);
-    check("other wallets cannot open the scanner", await eve.getByText("You are not gate staff").isVisible());
-    const qr = async (p, id, file) => {
-      await go(p, "/tickets");
-      await p.locator(`[data-ticket='${id}']`).getByRole("button", { name: "Show entry QR" }).click();
-      await p.getByRole("button", { name: "Create entry QR" }).click();
-      const q = p.getByTestId("entry-qr");
-      await q.waitFor();
-      await q.screenshot({ path: OUT + file });
-    };
-    await qr(bob, 0, "qr-bob.png");
+    await staff.getByLabel("Staff code").fill("AAAA-BBBB-CCCC-DDDD");
+    await staff.getByRole("button", { name: "Start checking tickets" }).click();
+    check("a wrong staff code is refused", await shows(staff.getByText("That staff code is not valid.")));
+    await staff.getByLabel("Staff code").fill(code);
+    await staff.getByRole("button", { name: "Start checking tickets" }).click();
+    check("staff sign in with a code and no wallet", await shows(staff.getByText("Signed in as Gate A")));
+    check("staff see that check-in is not open yet", await shows(staff.getByText("Check-in is not open")));
+    await go(staff, "/admin");
+    check("staff cannot open the admin page", await shows(staff.getByText("Admin sign-in")));
+
+    await travel(start - 3600);
+    before = await count(A[3]);
+    const block = await rpc("eth_blockNumber");
+    await qr(bob, 1000001, "qr-bob.png");
     await bob.screenshot({ path: OUT + "qr.png" });
-    // real camera pipeline
     const cb = await camBrowser(cam(OUT + "qr-bob.png", "cam"));
-    const gate = await user(cb, A[4], { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
-    await go(gate, "/gate/" + ev);
-    await connect(gate);
+    const gate = await user(cb, null, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    await gate.context().clock.setSystemTime((start - 3600) * 1000);
+    await go(gate, "/gate");
+    await gate.getByLabel("Staff code").fill(code.toLowerCase());
+    await gate.getByRole("button", { name: "Start checking tickets" }).click();
     await gate.getByRole("button", { name: "Scan ticket" }).click();
-    const res = (p) => p.locator("[data-result]");
-    await res(gate).waitFor();
-    check("camera scan reads the QR and asks to check in", (await res(gate).getAttribute("data-result")) === "ready");
-    await gate.screenshot({ path: OUT + "gate-ready.png", fullPage: true });
-    await gate.evaluate(() => (window.__reject = "eth_sendTransaction"));
-    await gate.getByRole("button", { name: "Check in ticket" }).click();
-    await gate.getByText("The ticket is not checked in.").waitFor();
-    check(
-      "declining the wallet request does not show VALID",
-      (await res(gate).getAttribute("data-result")) === "ready",
-    );
-    await gate.evaluate(() => (window.__reject = null));
-    await gate.getByRole("button", { name: "Check in ticket" }).click();
-    await gate.locator("[data-result=valid]").waitFor();
-    check("check-in shows VALID after confirmation", await gate.getByText("Let them in.").first().isVisible());
-    check("VALID screen has no leftover warning", (await gate.getByText("not checked in").count()) === 0);
-    await gate.waitForTimeout(400);
+    await result(gate).waitFor();
+    check("camera scan shows VALID", (await result(gate).getAttribute("data-result")) === "valid");
     await gate.screenshot({ path: OUT + "gate-valid.png", fullPage: true });
+    check("the guest's phone shows they are checked in", await shows(bob.getByText("Enjoy the event")));
     await gate.getByRole("button", { name: "Scan next ticket" }).click();
-    await gate.getByRole("button", { name: "Scan ticket" }).click();
-    await res(gate).waitFor();
-    check("second scan of the same QR shows ALREADY USED", (await res(gate).getAttribute("data-result")) === "used");
+    await result(gate).waitFor();
+    check("second scan shows ALREADY USED", (await result(gate).getAttribute("data-result")) === "used");
     await gate.screenshot({ path: OUT + "gate-used.png", fullPage: true });
-    check("entry count comes from the contract", await gate.getByText("Ticket #0").last().isVisible());
+    check("QR and scanning sent no transaction", (await count(A[3])) === before);
+    check("QR and scanning created no block", (await rpc("eth_blockNumber")) === block);
     await cb.close();
-    // photo path
-    const scanPhoto = async (f) => {
-      await go(staff, "/gate/" + ev);
-      await staff.getByLabel("Photo of a QR code").setInputFiles(OUT + f);
-      await res(staff).waitFor();
-      return [await res(staff).getAttribute("data-result"), await res(staff).innerText()];
-    };
-    await qr(alice, 1, "qr-alice.png");
-    await staff.route(RPC + "/**", (r) => r.abort());
-    await staff.route(RPC, (r) => r.abort());
-    await staff.unroute(RPC);
-    await staff.unroute(RPC + "/**");
-    await go(staff, "/gate/" + ev);
-    await staff.getByRole("button", { name: "Scan ticket" }).waitFor();
-    await staff.route(
-      (u) => u.href.startsWith(RPC),
-      (r) => r.abort(),
-    );
-    await staff.getByLabel("Photo of a QR code").setInputFiles(OUT + "qr-alice.png");
-    await res(staff).waitFor({ timeout: 30000 });
-    check(
-      "no connection shows CANNOT VERIFY, never VALID",
-      (await res(staff).getAttribute("data-result")) === "unknown",
-    );
-    await staff.screenshot({ path: OUT + "gate-unknown.png", fullPage: true });
-    await staff.unrouteAll();
-    const ts = async () => Number((await rpc("eth_getBlockByNumber", ["latest", false])).timestamp);
-    const before = await ts();
-    const oldWay = Math.floor(Date.now() / 1000) + 200;
-    await rpc("evm_setNextBlockTimestamp", [Math.max(before, Math.floor(Date.now() / 1000)) + 200]);
-    await rpc("evm_mine");
+
+    // --- Failures at the gate
+    await qr(alice, 1000002, "qr-alice.png");
+    await fetch(PROXY + "/off");
     let r = await scanPhoto("qr-alice.png");
-    check("old QR is INVALID (expired)", r[0] === "invalid" && /expired/.test(r[1]), r.join());
-    await qr(alice, 1, "qr-alice2.png");
-    r = await scanPhoto("qr-alice2.png");
-    check("a fresh QR for the same ticket works", r[0] === "ready", r.join());
-    // second event
-    const ev2 = await make("Startup Expo");
-    await org.getByRole("button", { name: "Open ticket sales" }).click();
-    await done(org, "Open ticket sales");
-    await go(eve, "/events/" + ev2);
-    await buy(eve, 0);
-    await org.getByRole("button", { name: "Open check-in" }).click();
-    await org.getByRole("alertdialog").getByRole("button", { name: "Open check-in" }).click();
-    await done(org, "Open check-in");
-    await qr(eve, 0, "qr-eve.png");
+    check("server cannot reach the blockchain: CANNOT VERIFY", r[0] === "unknown", r.join());
+    await staff.screenshot({ path: OUT + "gate-unknown.png", fullPage: true });
+    await fetch(PROXY + "/on");
+    await staff.route("**/api/gate/scan", (route) => route.abort());
+    r = await scanPhoto("qr-alice.png");
+    check("scanner cannot reach the server: CANNOT VERIFY", r[0] === "unknown", r.join());
+    await staff.unrouteAll();
+    await staff.getByRole("button", { name: "Try again" }).click();
+    await staff.locator("[data-result=valid]").waitFor();
+    check("trying again after the connection returns works", true);
+    await zara.route("**/api/status", async (route) => {
+      const response = await route.fetch();
+      const body = await response.json();
+      return route.fulfill({ json: { ...body, time: body.time - 400 } });
+    });
+    await qr(zara, 1000003, "qr-old.png");
+    await zara.unroute("**/api/status");
+    r = await scanPhoto("qr-old.png");
+    check("an old QR is INVALID (expired)", r[0] === "invalid" && /expired/.test(r[1]), r.join());
+    await qr(eve, 2000001, "qr-eve.png");
     r = await scanPhoto("qr-eve.png");
-    check("ticket for another event is INVALID", r[0] === "invalid" && /different event/.test(r[1]), r.join());
-    await go(org, "/organizer/" + ev2);
-    await org.getByRole("button", { name: "Cancel event" }).click();
-    await org.getByRole("alertdialog").getByRole("button", { name: "Cancel event" }).click();
-    await done(org, "Cancel event");
+    check("a ticket for another event is INVALID", r[0] === "invalid" && /different event/.test(r[1]), r.join());
+
+    // --- Cancel and refund after resale
+    await go(admin, "/admin/events/2");
+    await admin.getByRole("button", { name: "Cancel event" }).click();
+    await admin.getByRole("alertdialog").getByRole("button", { name: "Cancel event" }).click();
+    await done(admin, "Cancel event");
     await go(eve, "/tickets");
-    await eve.getByRole("button", { name: "Withdraw" }).click();
-    await done(eve, "Withdraw 0.01 ETH");
-    check("holder gets a refund after cancellation", true);
-    await eve.getByRole("button", { name: "Withdraw" }).waitFor({ state: "detached" });
-    check("refund cannot be taken twice", true);
-    // organizer
-    await go(org, "/organizer/" + ev);
-    await org
-      .getByRole("button", { name: "Edit details" })
-      .count()
-      .then((n) => check("details are locked during check-in", n === 0));
-    check("cannot end the event early", await org.getByRole("button", { name: "End event" }).isDisabled());
-    await org.getByText("Resale history").waitFor();
-    await org.waitForTimeout(500);
-    await org.screenshot({ path: OUT + "manage.png", fullPage: true });
-    check("resale history lists the resale", await org.getByRole("cell", { name: "0.012 ETH" }).isVisible());
-    await org.getByRole("button", { name: "Remove" }).click();
-    await org.getByRole("alertdialog").getByRole("button", { name: "Remove" }).click();
-    await done(org, "Remove gate staff");
-    await go(staff, "/gate/" + ev);
+    before = [await count(A[5]), await balance(A[5])];
+    await eve.getByRole("button", { name: "Collect refund" }).click();
+    await done(eve, "Refund 11.05 mUSDT");
     check(
-      "removed staff lose the scanner",
-      await staff
-        .getByText("You are not gate staff")
-        .waitFor()
-        .then(
-          () => true,
-          () => false,
-        ),
+      "resale buyer is refunded price plus held fees in one transaction",
+      Math.abs((await balance(A[5])) - before[1] - 11.05) < 1e-9 && (await count(A[5])) - before[0] === 1,
     );
+    await eve.getByText("No tickets yet").waitFor();
+    check("a refund cannot be taken twice", (await eve.getByRole("button", { name: "Collect refund" }).count()) === 0);
+    before = await balance(A[2]);
+    await admin.getByRole("button", { name: /Send up to/ }).click();
+    await done(admin, "Send refunds");
+    check("admin can send a refund, which goes to the owner", (await balance(A[2])) - before === 10);
+
+    // --- Completion, report, settlement
+    await travel(start + 7300);
+    await go(admin, "/admin/events/1");
+    await admin.getByRole("button", { name: "Mark completed" }).click();
+    await admin.getByRole("alertdialog").getByRole("button", { name: "Mark completed" }).click();
+    await done(admin, "Mark completed");
+    check(
+      "payout is not offered during the report window",
+      (await admin.getByRole("button", { name: "Settle and pay out" }).count()) === 0,
+    );
+    await go(bob, "/tickets");
+    await bob.getByRole("button", { name: "Report a problem" }).click();
+    await bob.getByLabel("What went wrong?").fill("The sound failed for an hour.");
+    await bob.getByRole("button", { name: "Sign and send" }).click();
+    check(
+      "admin sees a problem report from a ticket holder",
+      await shows(admin.getByText("The sound failed for an hour.")),
+    );
+    await travel(start + 7300 + 700);
+    await go(admin, "/admin/events/1");
+    before = await balance(A[1]);
+    await admin.getByRole("button", { name: "Settle and pay out" }).click();
+    check(
+      "settlement shows both amounts first",
+      await shows(admin.getByRole("alertdialog").getByText(/38\.6 mUSDT.*2\.24 mUSDT/)),
+    );
+    await admin.getByRole("alertdialog").getByRole("button", { name: "Settle and pay out" }).click();
+    await done(admin, "Settle and pay out");
+    check("organizer receives exactly 38.6 mUSDT", Math.abs((await balance(A[1])) - before - 38.6) < 1e-9);
+    check(
+      "an event cannot be settled twice",
+      (await admin.getByRole("button", { name: "Settle and pay out" }).count()) === 0,
+    );
+    check("scan record keeps every result", await shows(admin.getByRole("cell", { name: "Cannot verify" })));
+    await admin.screenshot({ path: OUT + "admin-event.png", fullPage: true });
+
+    await go(org, "/organizer/events/1");
+    check("organizer sees the payout", await shows(org.getByRole("main").getByText("38.6 mUSDT")));
+    check("organizer sees the resale", await shows(org.getByRole("cell", { name: "12 mUSDT" })));
+    check(
+      "organizer has no button to withdraw",
+      (await org.getByRole("button", { name: /withdraw|settle|pay out/i }).count()) === 0,
+    );
+    await org.screenshot({ path: OUT + "organizer-event.png", fullPage: true });
+    await admin.getByRole("button", { name: "Remove" }).click();
+    await admin.getByRole("alertdialog").getByRole("button", { name: "Remove" }).click();
+    await admin.getByText("No gate staff yet.").waitFor();
+    await go(staff, "/gate");
+    check("removed staff are signed out", await shows(staff.getByLabel("Staff code")));
+
+    // --- Server offline
+    await alice.route("**/api/**", (route) => route.abort());
+    await go(alice, "/tickets");
+    check("tickets still load without the server", await shows(alice.locator("[data-ticket='1000002']")));
+    check("the page says the server is offline", await shows(alice.getByText("server is offline")));
   } catch (e) {
-    check("flow finished", false, e.message.slice(0, 500));
+    check("flow finished", false, e.message.slice(0, 600));
     await Promise.all(
-      [
-        ["org", org],
-        ["alice", alice],
-        ["bob", bob],
-        ["staff", staff],
-        ["eve", eve],
-      ].map(([n, p]) => p.screenshot({ path: OUT + "fail-" + n + ".png" })),
+      Object.entries(pages).map(([n, p]) => p.screenshot({ path: OUT + "fail-" + n + ".png" }).catch(() => {})),
     );
   }
   console.log("console errors:", [...new Set(errors)]);

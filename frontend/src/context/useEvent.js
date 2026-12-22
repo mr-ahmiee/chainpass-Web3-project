@@ -1,18 +1,19 @@
 import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
-import { errorMessage, sameAddress } from "../lib/chain";
+import { errorMessage } from "../lib/chain";
 import { useChainPass } from "./ChainPass";
 
 // The event named in the page address
 export function useEvent() {
-  const { address } = useParams();
+  const { id } = useParams();
   const { events } = useChainPass();
-  return (events || []).find((event) => sameAddress(event.address, address));
+  return (events || []).find((event) => String(event.id) === id);
 }
 
 // Runs load() again whenever event data refreshes, keeping the last good data on error
 export function useLive(load, key) {
   const { version } = useChainPass();
+  const [reloads, setReloads] = useState(0);
   const [state, setState] = useState({ data: null, error: null });
   useEffect(() => {
     let active = true;
@@ -24,6 +25,6 @@ export function useLive(load, key) {
     };
     // load is recreated on every render; key says when it really changes
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, version]);
-  return state;
+  }, [key, version, reloads]);
+  return { ...state, reload: () => setReloads((n) => n + 1) };
 }

@@ -271,6 +271,8 @@ test("before check-in, after resale and after cancellation", async () => {
   const expensive = { ...listing, price: "99000000" };
   assert.equal((await client().post("/listings", { ...expensive, signature: await sign(ahmed, expensive) })).status, 400);
   assert.equal((await client().post("/listings", { ...listing, signature: await sign(ahmed, listing) })).status, 200);
+  const dearer = { ...listing, price: "14000000" };
+  assert.equal((await client().post("/listings", { ...dearer, signature: await sign(ahmed, dearer) })).status, 409);
   // The public event list is cached for three seconds
   await new Promise((r) => setTimeout(r, 3100));
   const shown = (await client().get("/listings")).body.listings.find((l) => l.ticketId === ticketId);

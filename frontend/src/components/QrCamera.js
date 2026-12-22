@@ -22,11 +22,11 @@ const CAMERA_ERRORS = {
   NotReadableError: "The camera is being used by another app. Close it, then try again.",
 };
 
-export default function QrCamera({ onScan }) {
+export default function QrCamera({ onScan, autoStart = false }) {
   const video = useRef(null);
   const canvas = useRef(document.createElement("canvas"));
   const file = useRef(null);
-  const [state, setState] = useState("off");
+  const [state, setState] = useState(autoStart ? "on" : "off");
   const [error, setError] = useState(null);
 
   // Camera runs while state is "on"; the cleanup always releases it

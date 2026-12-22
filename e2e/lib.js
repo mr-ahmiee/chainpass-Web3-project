@@ -42,15 +42,18 @@ const stub = ({ account, RPC }) => {
 };
 let fails = 0;
 const results = [];
+const began = Date.now();
 const check = (n, ok, x = "") => {
   results.push([n, !!ok]);
   if (!ok) fails++;
-  console.log((ok ? "PASS " : "FAIL ") + n + (ok ? "" : "  " + x));
+  console.log(`${((Date.now() - began) / 1000).toFixed(0).padStart(3)}s ` + (ok ? "PASS " : "FAIL ") + n + (ok ? "" : "  " + x));
 };
 const errors = [];
 async function user(browser, account, opt = {}) {
   const c = await browser.newContext({ viewport: { width: 1280, height: 900 }, permissions: ["camera"], ...opt });
   if (account) await c.addInitScript(stub, { account, RPC });
+  // Lets a test move the page to the day of the event
+  await c.clock.install();
   const p = await c.newPage();
   p.setDefaultTimeout(12000);
   p.on("console", (m) => m.type() === "error" && errors.push(m.text().slice(0, 200)));

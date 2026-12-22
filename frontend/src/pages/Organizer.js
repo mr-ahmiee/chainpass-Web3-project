@@ -1,48 +1,112 @@
-import { Button, Heading, SimpleGrid, Text } from "@chakra-ui/react";
-import { ethers } from "ethers";
+import { useState } from "react";
+import { Box, Button, Flex, Heading, HStack, SimpleGrid, Stack, Text } from "@chakra-ui/react";
 import { Link } from "react-router-dom";
-import Withdrawals from "../components/Withdrawals";
-import { EmptyState, EventCard, Page, Ready, Stat } from "../components/ui";
+import OrganizerSignIn from "../components/OrganizerSignIn";
+import { Address, Card, EmptyState, EventCard, Loading, Notice, Page, Pill, Price } from "../components/ui";
 import { useChainPass } from "../context/ChainPass";
-import { formatEth, sameAddress } from "../lib/chain";
+import { useSession } from "../context/useSession";
+import { api } from "../lib/api";
+import { formatDate, sameAddress, shortAddress } from "../lib/chain";
 
-function Overview() {
-  const { account, events } = useChainPass();
-  const mine = events.filter((e) => sameAddress(e.organizer, account)).reverse();
-  if (!mine.length) {
-    return (
-      <EmptyState title="No events yet" action={<Button as={Link} to="/organizer/new">Create an event</Button>}>
-        Events you create with this wallet appear here.
-      </EmptyState>
-    );
-  }
-  const total = (pick) => mine.reduce((sum, e) => sum + pick(e), 0);
-  const eth = (pick) => formatEth(mine.reduce((sum, e) => sum.add(pick(e)), ethers.constants.Zero));
+function PayoutProof({ request, reload }) {
+  const { account, connect, getSigner, showError } = useChainPass();
+  const [busy, setBusy] = useState(false);
+  const sign = async () => {
+    setBusy(true);
+    try {
+      const { message } = await api.get(`/organizer/requests/${request.id}/payout-message`);
+      await api.post(`/organizer/requests/${request.id}/payout-proof`, { signature: await (await getSigner()).signMessage(message) });
+      await reload();
+    } catch (error) {
+      showError("Payout address not confirmed", error);
+    }
+    setBusy(false);
+  };
+  if (request.payoutProof) return <Text fontSize="sm" color="green.700" fontWeight={600}>Payout address confirmed. Waiting for ChainPass to review.</Text>;
   return (
-    <>
-      <SimpleGrid columns={{ base: 2, lg: 4 }} spacing={4} mb={3}>
-        <Stat label="Events" value={mine.length} />
-        <Stat label="Tickets sold" value={total((e) => e.sold)} note={`of ${total((e) => e.supply)}`} />
-        <Stat label="First sales" value={eth((e) => e.price.mul(e.sold))} note="Before any refunds" />
-        <Stat label="Resale royalties" value={eth((e) => e.resaleRoyalties)} />
-      </SimpleGrid>
-      <Text fontSize="sm" color="navy.500" mb={8}>All figures are read from the event contracts.</Text>
-      <Withdrawals events={mine} />
-      <Heading as="h2" size="md" mb={4}>Your events</Heading>
-      <SimpleGrid columns={{ base: 1, sm: 2, lg: 3 }} spacing={6}>
-        {mine.map((e) => (
-          <EventCard key={e.address} event={e} to={`/organizer/${e.address}`}
-            footer={<Text fontSize="sm" fontWeight={600} mt="auto" pt={2}>{e.sold} sold, {e.checkedIn} checked in</Text>} />
-        ))}
-      </SimpleGrid>
-    </>
+    <Box bg="orange.50" borderRadius="10px" p={4}>
+      <Text fontWeight={700}>Confirm the payout address</Text>
+      <Text fontSize="sm" mt={1} mb={3}>
+        Sign with that wallet to prove it is yours. There is no network fee. If the wallet belongs to an exchange or someone else, ask ChainPass to confirm it another way.
+      </Text>
+      {!account ? <Button size="sm" onClick={() => connect()}>Connect wallet</Button> : sameAddress(account, request.payout) ? (
+        <Button size="sm" onClick={sign} isLoading={busy}>Sign to confirm</Button>
+      ) : <Text fontSize="sm" fontWeight={600}>Switch your wallet to {shortAddress(request.payout)} to sign.</Text>}
+    </Box>
+  );
+}
+
+const STATUS = { pending: ["Waiting for approval", "orange"], rejected: ["Not approved", "red"] };
+
+function Request({ request, reload }) {
+  const [label, colorScheme] = STATUS[request.status];
+  return (
+    <Card data-request={request.id}>
+      <Flex justify="space-between" gap={3} mb={3}>
+        <Heading as="h3" size="sm" overflowWrap="anywhere">{request.details.name}</Heading>
+        <Pill colorScheme={colorScheme} flexShrink={0}>{label}</Pill>
+      </Flex>
+      <Text fontSize="sm" color="navy.500">{formatDate(request.details.startsAt)}, {request.details.venue}</Text>
+      <Text fontSize="sm" color="navy.500" mb={4}>
+        {request.terms.supply} tickets at <Price inline value={request.terms.price} />. Payout to <Address value={request.payout} />
+      </Text>
+      {request.status === "rejected" ? <Notice status="error">{request.reason}</Notice> : <PayoutProof request={request} reload={reload} />}
+    </Card>
+  );
+}
+
+function Dashboard({ session }) {
+  const { events, loadError } = useChainPass();
+  const { data, error, reload } = session;
+  const live = data.requests.filter((r) => r.eventId);
+  const open = data.requests.filter((r) => !r.eventId);
+  if (!data.requests.length) {
+    return <EmptyState title="No events yet" action={<Button as={Link} to="/organizer/new">Request an event</Button>}>Send your event to ChainPass. It goes on sale once it is approved.</EmptyState>;
+  }
+  return (
+    <Stack spacing={8}>
+      {error && <Notice status="error">{error}</Notice>}
+      {open.length > 0 && (
+        <Box>
+          <Heading as="h2" size="md" mb={4}>Requests</Heading>
+          <SimpleGrid columns={{ base: 1, lg: 2 }} spacing={6}>{open.map((r) => <Request key={r.id} request={r} reload={reload} />)}</SimpleGrid>
+        </Box>
+      )}
+      {live.length > 0 && (
+        <Box>
+          <Heading as="h2" size="md" mb={4}>Your events</Heading>
+          {!events ? (loadError ? <Notice status="error">{loadError}</Notice> : <Loading />) : (
+            <SimpleGrid columns={{ base: 1, sm: 2, lg: 3 }} spacing={6}>
+              {live.map((r) => ({ ...r, event: events.find((e) => e.id === r.eventId) })).filter((r) => r.event).map(({ event, checkedIn }) => (
+                <EventCard key={event.id} event={event} to={`/organizer/events/${event.id}`}
+                  footer={<Text fontSize="sm" fontWeight={600} mt="auto" pt={2}>{event.sold} sold, {checkedIn} checked in</Text>} />
+              ))}
+            </SimpleGrid>
+          )}
+        </Box>
+      )}
+    </Stack>
   );
 }
 
 export default function Organizer() {
+  const session = useSession("/organizer");
+  const signOut = async () => {
+    await api.post("/organizer/logout").catch(() => {});
+    session.reload();
+  };
   return (
-    <Page title="Organizer" intro="Create events, follow sales and manage your gate team." action={<Button as={Link} to="/organizer/new">Create event</Button>}>
-      <Ready wallet purpose="Connect the wallet you use to organize events."><Overview /></Ready>
+    <Page title="Organizer" intro="Request events, follow sales and see where the money is."
+      action={session.status === "ready" && (
+        <HStack>
+          <Button variant="ghost" onClick={signOut}>Sign out {session.data.username}</Button>
+          <Button as={Link} to="/organizer/new">Request event</Button>
+        </HStack>
+      )}>
+      {session.status === "loading" && <Loading label="Loading your events" />}
+      {session.status === "error" && <EmptyState title="Your events could not be loaded" action={<Button onClick={session.reload}>Try again</Button>}>{session.error}</EmptyState>}
+      {session.status === "out" && <OrganizerSignIn onDone={session.reload} />}
+      {session.status === "ready" && <Dashboard session={session} />}
     </Page>
   );
 }

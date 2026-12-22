@@ -2,33 +2,36 @@ import {
   Accordion, AccordionButton, AccordionIcon, AccordionItem, AccordionPanel, Box, Button, Flex, Grid, Heading, HStack, Image, Link,
   SimpleGrid, Stack, Text,
 } from "@chakra-ui/react";
-import { ethers } from "ethers";
 import { Link as RouterLink } from "react-router-dom";
 import { EventCard, Loading } from "../components/ui";
 import { IS_DEPLOYED } from "../config";
 import { useChainPass } from "../context/ChainPass";
-import { STAGE } from "../lib/chain";
+import { clock } from "../lib/chain";
+import { parseUsdt } from "../lib/money";
 
 const SAMPLES = [
-  { address: "0x000001", name: "Campus Music Night", venue: "University Auditorium", price: "0.01" },
-  { address: "0x000002", name: "Student Startup Expo", venue: "Exhibition Hall", price: "0.005" },
-  { address: "0x000003", name: "Inter-College Cricket Final", venue: "Sports Ground", price: "0.008" },
-].map((event) => ({ ...event, price: ethers.utils.parseEther(event.price), date: 0 }));
+  { id: 1, name: "Campus Music Night", venue: "University Auditorium", price: "10" },
+  { id: 2, name: "Student Startup Expo", venue: "Exhibition Hall", price: "5" },
+  { id: 3, name: "Inter-College Cricket Final", venue: "Sports Ground", price: "8" },
+].map((event) => ({ ...event, price: parseUsdt(event.price), startsAt: 0 }));
 
 const STEPS = [
-  ["Buy with your wallet", "The organizer's contract takes payment and issues your ticket in the same transaction."],
+  ["Connect and pay once", "Pay in USDT, with the approximate PKR value beside it. Your payment goes into escrow and the ticket arrives in the same transaction."],
   ["Keep it or resell it", "Your ticket stays in your wallet. If plans change, list it within the organizer's price limits."],
-  ["Show a fresh QR", "At the door, your wallet signs a QR code that works for about three minutes."],
-  ["Check in once", "Gate staff scan it and the contract marks the ticket used. It cannot be used again."],
+  ["Show a fresh QR", "At the door, your wallet signs a QR code that works for a few minutes. There is no network fee for this."],
+  ["Walk in once", "Staff scan the code, ChainPass checks the owner on the blockchain, and the ticket cannot be used for entry again."],
 ];
 
 const FAQ = [
-  ["Do I need real money?", "No. ChainPass runs on a test network. Test ETH is free and has no real value."],
-  ["What do I need to buy a ticket?", "A browser wallet such as MetaMask, switched to the network named at the top of this page, with a little test ETH."],
-  ["Can someone copy my QR code?", "A copy stops working after a few minutes, and a ticket can only be checked in once. Don't share a live QR code: whoever is scanned first gets in."],
-  ["What happens if an event is cancelled?", "Current ticket holders can withdraw the original ticket price. A buyer who paid more on resale gets the original price back, not the resale price."],
-  ["When does the organizer get paid?", "Ticket money stays in the event contract. The organizer can withdraw it after the event has started and been closed."],
-  ["What if the gate has no internet?", "The scanner shows Cannot verify and never shows Valid. Staff then follow the organizer's fallback procedure."],
+  ["Do I need real money?", "No. ChainPass runs on a test network with Mock USDT, which has no real value. You can get some from the wallet menu."],
+  ["What do I need to buy a ticket?", "A browser wallet such as MetaMask on the network named at the top of this page, some test USDT, and a little test ETH for the network fee."],
+  ["When do I pay a network fee?", "When you buy a ticket, buy on resale, remove a resale listing or collect a refund. Listing a ticket, creating a QR code and being scanned at the gate are not transactions, so they have no network fee."],
+  ["Who holds my money?", "The ChainPass contract. It can pay the organizer and the platform fee after a completed event, or refund ticket holders after a cancelled one. ChainPass decides which of the two applies, but cannot send the money anywhere else."],
+  ["What happens if an event is cancelled?", "The current ticket holder collects the original ticket price plus the royalty and platform fee held from resales of that ticket. Any extra profit a reseller already received is not refunded, and each listing shows the refund you would get."],
+  ["Can someone copy my QR code?", "A copy stops working after a few minutes, and each ticket is let in only once. Don't share a live QR code: whoever is scanned first gets in."],
+  ["When does the organizer get paid?", "After the event ends, ChainPass marks it completed and a waiting period for problem reports passes."],
+  ["Can I pay in rupees?", "Not yet. PKR amounts are estimates to help you compare. Prices are fixed in USDT and do not change with the exchange rate."],
+  ["What if the gate has no internet?", "The scanner shows Cannot verify and never shows Valid. Staff then follow the event's fallback procedure."],
 ];
 
 const Section = ({ children, bg, ...props }) => (
@@ -55,8 +58,8 @@ function UpcomingEvents() {
   const { events, loadError } = useChainPass();
   if (IS_DEPLOYED && !events && !loadError) return <Loading />;
   const upcoming = (events || [])
-    .filter((e) => e.stage === STAGE.ACTIVE && e.date * 1000 > Date.now())
-    .sort((a, b) => a.date - b.date)
+    .filter((e) => e.onSale && e.startsAt > clock())
+    .sort((a, b) => a.startsAt - b.startsAt)
     .slice(0, 3);
   return (
     <>
@@ -67,8 +70,8 @@ function UpcomingEvents() {
       )}
       <SimpleGrid columns={{ base: 1, md: 3 }} spacing={6}>
         {upcoming.length
-          ? upcoming.map((e) => <EventCard key={e.address} event={e} to={`/events/${e.address}`} />)
-          : SAMPLES.map((e) => <EventCard key={e.address} event={e} sample />)}
+          ? upcoming.map((e) => <EventCard key={e.id} event={e} to={`/events/${e.id}`} />)
+          : SAMPLES.map((e) => <EventCard key={e.id} event={e} sample />)}
       </SimpleGrid>
     </>
   );
@@ -91,11 +94,11 @@ export default function Landing() {
               Own Your Ticket. <Box as="span" color="brand.300">Verify It <Box as="span" whiteSpace="nowrap">On-Chain.</Box></Box>
             </Heading>
             <Text fontSize="lg" color="navy.100" mt={6} maxW="48ch">
-              Buy event tickets straight from the organizer, resell them within fair price limits, and check in with a QR code that only works once.
+              Pay once in USDT, get your ticket as an NFT, and show a QR code at the door. Your money stays in escrow until the event has happened.
             </Text>
             <HStack mt={8} spacing={3} flexWrap="wrap">
               <Button as={RouterLink} to="/events" size="lg" bg="brand.300" color="navy.900" _hover={{ bg: "brand.200" }}>Browse events</Button>
-              <Button as={RouterLink} to="/organizer" size="lg" variant="outline" color="white" borderColor="navy.400" _hover={{ bg: "navy.700" }}>Create an event</Button>
+              <Button as={RouterLink} to="/organizer" size="lg" variant="outline" color="white" borderColor="navy.400" _hover={{ bg: "navy.700" }}>Request an event</Button>
             </HStack>
           </Box>
           <Image src="/hero.jpg" alt="Illustration of a concertgoer holding a phone with a ticket QR code outside a venue" borderRadius="20px" w="100%" />
@@ -137,7 +140,7 @@ export default function Landing() {
         <SimpleGrid columns={{ base: 1, md: 3 }} spacing={8}>
           <Fact title="Price floor and ceiling">The organizer sets the lowest and highest resale price. Listings outside that range are refused.</Fact>
           <Fact title="Organizer royalty">A share of every resale goes to the organizer, shown before you list or buy.</Fact>
-          <Fact title="Seller approves the buyer">A buyer asks for the ticket, the seller approves, then the buyer pays and receives it in one step.</Fact>
+          <Fact title="One step for the buyer">The buyer pays and receives the ticket in one transaction. The seller is paid at the same moment.</Fact>
         </SimpleGrid>
       </Section>
 
@@ -146,7 +149,7 @@ export default function Landing() {
           <Box>
             <Title intro="The QR code is signed by the ticket owner's wallet, tied to one event, and expires within minutes.">A QR check-in that works once</Title>
             <Text color="navy.500">
-              Only gate staff chosen by the organizer can check tickets in. The green result appears after the blockchain confirms the entry, not before.
+              Staff see Valid only after ChainPass has read the current owner from the blockchain and saved the entry. Entries are recorded by the ChainPass server, so scanning sends no transaction.
             </Text>
           </Box>
           <Stack spacing={3} aria-label="Examples of scanner results">
@@ -161,12 +164,12 @@ export default function Landing() {
       <Section bg="white">
         <Title>For organizers</Title>
         <SimpleGrid columns={{ base: 1, md: 2 }} spacing={8}>
-          <Fact title="Set your own rules">Choose supply, price, resale range and royalty when you create the event.</Fact>
-          <Fact title="See sales as they happen">Tickets sold, resales, royalties and check-ins are read directly from the contract.</Fact>
-          <Fact title="Control your gate team">Add or remove staff wallets for each event at any time.</Fact>
-          <Fact title="Handle changes fairly">Postpone an event, or cancel it and let ticket holders withdraw their refund.</Fact>
+          <Fact title="Set your own rules">Choose supply, price, resale range and royalty when you request the event.</Fact>
+          <Fact title="See sales as they happen">Follow tickets sold, resales, royalties, check-ins and the money held in escrow.</Fact>
+          <Fact title="No wallet to sign in">Use a username and password. You only need a wallet address to be paid to.</Fact>
+          <Fact title="Refunds are covered">Ticket money stays in the contract, so it is there if an event has to be cancelled.</Fact>
         </SimpleGrid>
-        <Button as={RouterLink} to="/organizer/new" mt={10} size="lg">Create an event</Button>
+        <Button as={RouterLink} to="/organizer/new" mt={10} size="lg">Request an event</Button>
       </Section>
 
       <Section>
