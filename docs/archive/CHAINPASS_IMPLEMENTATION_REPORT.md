@@ -1,5 +1,7 @@
 # ChainPass implementation report
 
+> Kept for reference. The [complete guide](../COMPLETE_GUIDE.md) replaces it.
+
 22 December 2026, branch `chainpass-custom`. Phase 2: USDT payments, escrow, gas-free scanning, NFT ticket artwork and the three-phone demo.
 
 ## Built and tested locally

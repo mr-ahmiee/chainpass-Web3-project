@@ -39,8 +39,21 @@ scrypt was chosen over Argon2id because it is built into every current version o
 
 - Its key is only in the server's settings. It is not in the website, the database, Git or any answer from the server.
 - It can create, cancel, complete and settle events. It **cannot** take money: the contract sends funds only to the organizer's fixed payout address, the disclosed platform fee and ticket owners.
+- It can also choose which wallet receives ChainPass's own money, because the admin page offers that. See below.
 - It cannot change fees, roles or the picture address. Only the deployer wallet can, and that key stays off the server.
 - Someone who stole it could still approve fake events or cancel real ones. For real money, use separate wallets and a multisig instead of a key on a server.
+
+## Changing the admin wallet
+
+Platform fees, and the ticket money of organizers without a wallet, go to a small contract called `PlatformWallet`. It passes the money to one wallet, which the admin can change at any time under **Admin wallet**.
+
+- The password is asked again, so an unlocked phone alone is not enough. Wrong passwords are limited to 10 in 15 minutes.
+- The change is a transaction and is listed in the audit history with the old and new address.
+- It applies to everything not sent yet, including events that are already running.
+- **Send to my wallet** works for anyone, because the money can only go to the chosen wallet.
+- An organizer who gave their own wallet address is paid there directly. Nobody can change that address after approval.
+
+For an organizer without a wallet, the admin pays outside the contract and writes down the method and a note. The organizer sees it. ChainPass cannot prove such a payment: it is a record, not a receipt from the blockchain.
 
 ## Records
 

@@ -48,6 +48,7 @@ Ticket types added about 2% to a purchase. Drawing pictures and showing the QR u
 
 ## What reduced gas
 
+- **Tip:** wallets and libraries often propose a tip of 1.5 gwei. ChainPass suggests 0.05, which was enough on Sepolia. Cancelling an event cost 0.000002 test ETH on 23 December 2026.
 - **Several tickets:** ten bought together use about 37,300 gas each instead of 153,200.
 - **Scanning:** one transaction per guest before, none now.
 - **Resale:** four transactions before (list, request, approve, pay) plus a withdrawal by the seller. Now one, sent by the buyer.

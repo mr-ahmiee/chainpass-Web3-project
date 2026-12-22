@@ -31,7 +31,7 @@ Nobody has to reload a page.
 
 In the local test with three phone-sized browsers, each step took between 1 and 7 seconds. On Sepolia, add the time for a block, usually about 12 seconds.
 
-![A ticket on a phone](images/demo-ticket-phone.jpg)
+![A ticket on a phone](../images/ticket-phone.jpg)
 
 ## Before you start
 

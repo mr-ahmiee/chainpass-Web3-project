@@ -8,20 +8,21 @@ Run on 22 December 2026, Windows 10, Node 26, on local blockchains. Hardhat warn
 | Earlier ChainPass contract tests (`ChainPass.js`), one regression test added | `npm test` | 21 of 21 passed |
 | USDT escrow contract tests (`ChainPassTickets.js`) | `npm test` | 28 of 28 passed |
 | Ticket type, quantity and token URI tests (`TicketTiers.js`) | `npm test` | 9 of 9 passed |
-| Server tests on SQLite | `npm run test:server` | 29 of 29 passed |
-| The same tests on PostgreSQL 17 | `npm run test:server:postgres` | 29 of 29 passed |
+| Admin wallet contract tests (`PlatformWallet.js`) | `npm test` | 3 of 3 passed |
+| Server tests on SQLite | `npm run test:server` | 30 of 30 passed |
+| The same tests on PostgreSQL 17 | `npm run test:server:postgres` | 30 of 30 passed |
 | Browser flow | `npm run test:browser` | 57 of 57 passed |
 | Browser artwork tests | `npm run test:browser` | 26 of 26 passed |
-| Three phone-sized browsers at once | `npm run test:browser` | 14 of 14 passed |
+| Three phone-sized browsers at once | `npm run test:browser` | 19 of 19 passed |
 | Page layout, 17 pages at 1280, 768 and 360 px | `npm run test:browser` | 51 of 51 passed |
-| All 148 browser tests against a stand-in for Vercel: two server copies and PostgreSQL | `npm run test:browser:hosted` | 148 of 148 passed |
+| All 153 browser tests against a stand-in for Vercel: two server copies and PostgreSQL | `npm run test:browser:hosted` | 153 of 153 passed |
 | Website production build, warnings as errors | Part of the browser tests | Passed |
 
 The first two rows test the earlier ETH contracts, which ChainPass no longer deploys. They stay so that fixes C1 to C8 remain checked.
 
 **Not tested:** the real MetaMask app with this version, real phones and their cameras, and a real IPFS provider. The public site was tested with script-controlled wallets: see [Sepolia deployment](SEPOLIA_DEPLOYMENT.md).
 
-Artwork and metadata have their own page: [NFT visual test results](NFT_VISUAL_TEST_RESULTS.md).
+Artwork and metadata have their own page: [NFT visual test results](archive/NFT_VISUAL_TEST_RESULTS.md).
 
 ## Required scenarios
 
@@ -66,6 +67,9 @@ They use real Chrome, contracts and server. MetaMask is replaced by a stand-in w
 | Image links cannot reach private addresses | Server, browser |
 | Changes appear on the other phones without a reload | Browser |
 | A database of another contract is refused | Server |
+| The admin wallet changes only with the password, and money follows it | Contract, server, browser |
+| An organizer without a wallet is paid through ChainPass, and the payment is recorded once | Contract, server |
+| Every theme draws 170 random tickets without a failure | One-time check |
 
 ## Problems the tests found, now fixed
 

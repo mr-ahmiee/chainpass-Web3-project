@@ -82,4 +82,11 @@ If the token has no permit, the customer first approves an allowance they choose
 
 ## Organizers without a wallet
 
-Organizers sign in with a username and password. They give a payout address and prove control of it with a free signature from that wallet, or the admin confirms it another way and records how. The address is fixed when the event is created on-chain.
+Organizers sign in with a username and password. They choose one of two ways to be paid:
+
+- **By ChainPass directly.** Their share goes to the `PlatformWallet` contract, and from there to the admin's wallet. The admin pays them in cash, by bank or in crypto and records it. They must trust ChainPass to do so.
+- **To their own wallet.** They prove control of the address with a free signature, or the admin confirms it another way and records how. The address is fixed when the event is created on-chain, and the contract pays it.
+
+## Fees
+
+New events pay 2% of ticket sales and 1% of resales to ChainPass. The contract never allows more than 10%. Each event keeps the fees it was created with.

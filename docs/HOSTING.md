@@ -1,4 +1,4 @@
-# Demo hosting
+# Hosting
 
 One address serves everything: the website, the server and the ticket pictures.
 
@@ -27,7 +27,7 @@ Vercel alone is not, because its servers keep no files. **Vercel plus a hosted d
 
 The server only works when someone asks it something, so it suits Vercel's model. It uses plain PostgreSQL, so `DATABASE_URL` can point to another provider.
 
-Vercel's Hobby plan is for personal, non-commercial use. A class demo fits. A business does not.
+Vercel's Hobby plan is for personal, non-commercial use. A class project fits. A business does not.
 
 ## What makes it safe with several server copies
 

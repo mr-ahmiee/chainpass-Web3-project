@@ -1,8 +1,10 @@
 # Put the demo online
 
+> Kept for reference. The [complete guide](../COMPLETE_GUIDE.md) replaces it.
+
 Do this once, a day or more before the presentation. Everything here uses test money only. Run commands in the `nft-ticketing` folder on the laptop that has the project.
 
-**Status:** steps 1 to 8 were done on 22 and 23 December 2026. The site is https://chainpass-tickets.vercel.app, and the addresses are in [SEPOLIA_DEPLOYMENT.md](SEPOLIA_DEPLOYMENT.md). Step 9 is still to be done. Use the other steps to set it up again.
+**Status:** steps 1 to 8 were done on 22 and 23 December 2026. The site is https://chainpass-tickets.vercel.app, and the addresses are in [SEPOLIA_DEPLOYMENT.md](../SEPOLIA_DEPLOYMENT.md). Step 9 is still to be done. Use the other steps to set it up again.
 
 ## 1. Create the wallets
 
@@ -93,7 +95,7 @@ npm run fund -- 0xCustomer 0xSecondCustomer
 npm run seed:online
 ```
 
-4. Go through the [demo script](PROFESSOR_LIVE_DEMO_SCRIPT.md) once from start to end on the real phones.
+4. Go through the [demo script](../presentation/LIVE_PRESENTATION_SCRIPT.md) once from start to end on the real phones.
 
 ## Changing something later
 

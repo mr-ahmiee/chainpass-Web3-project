@@ -26,4 +26,4 @@ The contract itself was a valid ERC-721 with the metadata extension.
 - Resale limits are set for General. For other types they grow with the price: if VIP costs 2.5 times General, its limits are 2.5 times higher. The contract enforces this.
 - Refunds return the price of that ticket's type plus held resale fees.
 
-![Collection page with DEMO events](images/demo-collection.jpg)
+![Collection page](images/collection.jpg)

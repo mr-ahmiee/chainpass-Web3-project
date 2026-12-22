@@ -1,5 +1,7 @@
 # NFT visual test results
 
+> Kept for reference. The [complete guide](../COMPLETE_GUIDE.md) replaces it.
+
 Run on 22 December 2026 on local blockchains, with real Chrome and a stand-in wallet.
 
 | # | Required test | Result | Checked in |
@@ -31,12 +33,12 @@ Three DEMO events on the local site. They are not real concerts. Create them wit
 | Atif Aslam Live (DEMO) | Stage lights |
 | ChainPass Music Festival (DEMO) | Aurora |
 
-![One image, many tickets](images/artwork-examples.jpg)
+![One image, many tickets](../images/artwork-examples.jpg)
 
-![Collection](images/demo-collection.jpg)
+![Collection](../images/collection.jpg)
 
-![Events](images/demo-events.jpg)
+![Events](../images/events.jpg)
 
-![Event page](images/demo-event-page.jpg)
+![Event page](../images/event-page.jpg)
 
-![Ticket on a phone, seen by a visitor](images/demo-ticket-phone.jpg)
+![Ticket on a phone, seen by a visitor](../images/ticket-phone.jpg)

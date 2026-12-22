@@ -6,12 +6,12 @@ A real answer from the local server:
 
 ```json
 {
-  "name": "HAVI Live Concert (DEMO) - Platinum Ticket #00003",
-  "description": "Official ChainPass digital ticket for HAVI Live Concert (DEMO), City Auditorium, Wah Cantt. The picture is a collectible. Entry needs the live QR code from ChainPass.",
+  "name": "HAVI Live Concert - Platinum Ticket #00003",
+  "description": "Official ChainPass digital ticket for HAVI Live Concert, City Auditorium, Wah Cantt. The picture is a collectible. Entry needs the live QR code from ChainPass.",
   "image": "http://localhost:4000/api/tickets/1000003/image.png",
   "external_url": "http://localhost:4000/tickets/1000003",
   "attributes": [
-    {"trait_type": "Event", "value": "HAVI Live Concert (DEMO)"},
+    {"trait_type": "Event", "value": "HAVI Live Concert"},
     {"trait_type": "Artist", "value": "HAVI"},
     {"trait_type": "Venue", "value": "City Auditorium"},
     {"trait_type": "City", "value": "Wah Cantt"},

@@ -1,5 +1,7 @@
 # ChainPass runbook
 
+> Kept for reference. The [complete guide](../COMPLETE_GUIDE.md) replaces it.
+
 Run commands from the `nft-ticketing` folder unless a step says otherwise.
 
 ## Local setup
@@ -65,6 +67,6 @@ They use their own blockchains and databases and do not touch your local ones.
 
 ## Sepolia and hosting
 
-Done: see [SEPOLIA_DEPLOYMENT.md](SEPOLIA_DEPLOYMENT.md). To repeat or change it, follow [DEMO_SETUP.md](DEMO_SETUP.md). For the live presentation, use the [demo script](PROFESSOR_LIVE_DEMO_SCRIPT.md).
+Done: see [SEPOLIA_DEPLOYMENT.md](../SEPOLIA_DEPLOYMENT.md). To repeat or change it, follow [DEMO_SETUP.md](../COMPLETE_GUIDE.md). For the live presentation, use the [demo script](../presentation/LIVE_PRESENTATION_SCRIPT.md).
 
 Etherscan verification is optional: put a free Etherscan API key in `.env`, then run `npm run verify:sepolia`.

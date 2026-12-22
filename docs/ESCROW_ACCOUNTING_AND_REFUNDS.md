@@ -12,7 +12,7 @@ Fees round down to the smallest unit, 0.000001 USDT. The organizer receives the 
 
 ## Example: Ahmed sells to Sami
 
-Ticket price 100 USDT, resale price 120, platform fee 5%, resale fee 2%, royalty 5%.
+Ticket price 100 USDT, resale price 120, platform fee 5%, resale fee 2%, royalty 5%. (An example. New events use 2% and 1%.)
 
 **Ahmed buys.** Ahmed pays 100. Escrow holds 100.
 

@@ -31,4 +31,4 @@ MetaMask's documentation limits automatic NFT detection to certain main networks
 
 ## Test to do with a real wallet
 
-On Sepolia, with a public server: import one General, one VIP and one Platinum ticket. Record the MetaMask version, whether each picture and name appeared, and a screenshot in the [visual test results](NFT_VISUAL_TEST_RESULTS.md).
+On Sepolia, with a public server: import one General, one VIP and one Platinum ticket. Record the MetaMask version, whether each picture and name appeared, and a screenshot in the [visual test results](archive/NFT_VISUAL_TEST_RESULTS.md).

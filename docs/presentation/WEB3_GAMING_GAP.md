@@ -6,7 +6,7 @@
 
 | Topic | Status |
 | --- | --- |
-| Smart contracts on a public test network | Built and tested locally. Sepolia deployment is still to be done |
+| Smart contracts on a public test network | Live on Sepolia |
 | NFTs (ERC-721) with unique artwork and metadata | Yes |
 | Fungible token (ERC-20) | Only mock USDT, for payment. It is not a game or reward token |
 | Marketplace with rules in the contract | Yes: resale limits, royalty and platform fee |

@@ -1,6 +1,6 @@
-# Live demo script
+# Live presentation script
 
-About 20 minutes. Setup is in [DEMO_SETUP.md](DEMO_SETUP.md).
+About 20 minutes. Setup is in [DEMO_SETUP.md](../COMPLETE_GUIDE.md).
 
 **Order matters:** resale closes when check-in opens, so that a used ticket can never be sold. Show the resale first and the QR code after it.
 
@@ -18,10 +18,10 @@ When you create the event, set these times from now:
 
 | # | Phone | Do | Say |
 | --- | --- | --- | --- |
-| 1 | Organizer | Sign in > **Request event**. Title "HAVI Live (DEMO)", artist, venue, city, times. | "The organizer needs no crypto wallet." |
+| 1 | Organizer | Sign in > **Request event**. Title "HAVI Live", artist, venue, city, times. | "The organizer needs no crypto wallet." |
 | 2 | Organizer | Upload the artist photo. Show the cut-out and the three previews. | "The cut-out AI is free and runs in this browser." |
-| 3 | Organizer | General 10 mUSDT, 12 tickets. Resale 5 to 20. Payout address: a test wallet. **Send for approval**. | "The resale limits will be enforced by the contract." |
-| 4 | Admin | The request appears. **Confirm payout address**, then **Approve**, with the shortest time for problem reports. | "The password opens this page. The server's wallet has the blockchain permission." |
+| 3 | Organizer | General 10 mUSDT, 12 tickets. Resale 5 to 20. Payout: "ChainPass pays me directly". **Send for approval**. | "The resale limits will be enforced by the contract." |
+| 4 | Admin | The request appears. **Approve**, with the shortest time for problem reports. | "The password opens this page. The server's wallet has the blockchain permission." |
 | 5 | Admin | Audit history > **View transaction**. | "This event now exists on Sepolia." |
 
 ## Part 2: Buy
@@ -59,7 +59,7 @@ Start when check-in has opened.
 
 ## Part 5: Settle, if there is time
 
-After the event ends: Admin > **Mark completed**. Ten minutes later: **Settle and pay out**. To show refunds instead, cancel another event and collect the refund as its customer.
+After the event ends: Admin > **Mark completed**. Ten minutes later: **Settle and pay out**. Then **Send to my wallet**, and record the organizer's payment on the event page. **Change wallet** shows that the admin can move to another wallet with the password. To show refunds instead, cancel another event and collect the refund as its customer.
 
 ## If something goes wrong
 
@@ -69,7 +69,7 @@ After the event ends: Admin > **Mark completed**. Ten minutes later: **Settle an
 | MetaMask shows nothing | Open the MetaMask app; the request is waiting there. |
 | "Not enough test ETH" | `npm run fund -- 0xAddress` on the laptop. |
 | The camera does not start | **Use a photo instead**. |
-| The NFT is not visible in MetaMask | Show it in ChainPass and on Etherscan, then import it by hand: [guide](METAMASK_DISPLAY_GUIDE.md). |
+| The NFT is not visible in MetaMask | Show it in ChainPass and on Etherscan, then import it by hand: [guide](../METAMASK_DISPLAY_GUIDE.md). |
 | The site is down | Show the local version on the laptop. |
 
 ## Questions you may get

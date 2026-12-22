@@ -27,6 +27,10 @@ Partly. AI separates the artist from the background. The background, light, patt
 
 That is deliberate. Services that generate pictures charge for them or limit free use, are slow, and can produce a wrong face. An organizer who wants a generated picture can make one in any tool they like and upload it here.
 
+## Themes
+
+Twelve: Stage lights, Aurora, Sunrise, Mosaic, Pulse, Velvet, Mehfil, Nexus, Stadium, Comedy, Food street and Campus. All were drawn for ChainPass, so no stock pictures are used.
+
 ## What is the same and what differs
 
 For an event with 100 tickets, all share the artist image, theme, names, date and venue. Each ticket has its own:
@@ -57,4 +61,4 @@ Links must start with https and open an image of up to 3 MB. The server refuses 
 
 ## Permission
 
-The organizer must confirm that they own the image or may use it, and the admin sees every design before approval. ChainPass does not search for or download pictures of artists by itself, and cannot check permission. The DEMO events for HAVI and Atif Aslam use drawn themes, not their photos.
+The organizer must confirm that they own the image or may use it, and the admin sees every design before approval. ChainPass does not search for or download pictures of artists by itself, and cannot check permission. The sample events for HAVI and Atif Aslam use drawn themes, not their photos.
