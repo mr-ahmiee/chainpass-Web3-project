@@ -1,12 +1,13 @@
 import { useState } from "react";
 import { Box, Button, Flex, Heading, HStack, SimpleGrid, Stack, Text } from "@chakra-ui/react";
 import { Link } from "react-router-dom";
+import { DesignArt } from "../components/Art";
 import OrganizerSignIn from "../components/OrganizerSignIn";
 import { Address, Card, EmptyState, EventCard, Loading, Notice, Page, Pill, Price } from "../components/ui";
 import { useChainPass } from "../context/ChainPass";
 import { useSession } from "../context/useSession";
 import { api } from "../lib/api";
-import { formatDate, sameAddress, shortAddress } from "../lib/chain";
+import { TIERS, formatDate, sameAddress, shortAddress } from "../lib/chain";
 
 function PayoutProof({ request, reload }) {
   const { account, connect, getSigner, showError } = useChainPass();
@@ -46,9 +47,12 @@ function Request({ request, reload }) {
         <Heading as="h3" size="sm" overflowWrap="anywhere">{request.details.name}</Heading>
         <Pill colorScheme={colorScheme} flexShrink={0}>{label}</Pill>
       </Flex>
+      <SimpleGrid columns={3} spacing={2} mb={3}>
+        {[request.terms, ...request.terms.tiers].map((_, i) => <DesignArt key={i} event={{ ...request.details, id: request.id }} tier={i} />)}
+      </SimpleGrid>
       <Text fontSize="sm" color="navy.500">{formatDate(request.details.startsAt)}, {request.details.venue}</Text>
       <Text fontSize="sm" color="navy.500" mb={4}>
-        {request.terms.supply} tickets at <Price inline value={request.terms.price} />. Payout to <Address value={request.payout} />
+        {[request.terms, ...request.terms.tiers].map((t, i) => <Text as="span" key={i}>{t.supply} {request.terms.tiers.length ? TIERS[i] : "tickets"} at <Price inline value={t.price} />. </Text>)}Payout to <Address value={request.payout} />
       </Text>
       {request.status === "rejected" ? <Notice status="error">{request.reason}</Notice> : <PayoutProof request={request} reload={reload} />}
     </Card>

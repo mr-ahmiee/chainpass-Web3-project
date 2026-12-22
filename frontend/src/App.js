@@ -9,6 +9,8 @@ import Landing from "./pages/Landing";
 const Events = lazy(() => import("./pages/Events"));
 const EventDetail = lazy(() => import("./pages/EventDetail"));
 const Resale = lazy(() => import("./pages/Resale"));
+const Ticket = lazy(() => import("./pages/Ticket"));
+const Collection = lazy(() => import("./pages/Collection"));
 const MyTickets = lazy(() => import("./pages/MyTickets"));
 const Organizer = lazy(() => import("./pages/Organizer"));
 const RequestEvent = lazy(() => import("./pages/RequestEvent"));
@@ -43,6 +45,8 @@ export default function App() {
           <Route path="/events/:id" element={live(<EventDetail />)} />
           <Route path="/resale" element={live(<Resale />)} />
           <Route path="/tickets" element={live(<MyTickets />)} />
+          <Route path="/tickets/:id" element={live(<Ticket />)} />
+          <Route path="/collection" element={live(<Collection />)} />
           <Route path="/organizer" element={live(<Organizer />)} />
           <Route path="/organizer/new" element={live(<RequestEvent />)} />
           <Route path="/organizer/events/:id" element={live(<OrganizerEvent />)} />

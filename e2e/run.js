@@ -59,7 +59,7 @@ async function waitFor(url, options) {
   start(["node_modules/hardhat/internal/cli/bootstrap.js", "node", "--port", "8546"]);
   await waitFor(RPC, chainId);
   run("npx hardhat run scripts/deploy.js --network localhost", {
-    env: { LOCAL_RPC_URL: RPC, DEPLOYMENTS_FILE: DEPLOYMENTS },
+    env: { LOCAL_RPC_URL: RPC, DEPLOYMENTS_FILE: DEPLOYMENTS, PUBLIC_URL: "http://localhost:8090" },
   });
   const { tickets, token } = JSON.parse(fs.readFileSync(DEPLOYMENTS))[31337];
   const build = {
@@ -84,11 +84,24 @@ async function waitFor(url, options) {
     DEPLOYMENTS_FILE: DEPLOYMENTS,
     DATABASE: path.join(OUTPUT, "server.sqlite"),
     WEBSITE_DIR: BUILD,
+    PUBLIC_URL: "http://localhost:8090",
+    ART_DIR: path.join(OUTPUT, "art"),
+    PINATA_JWT: "",
     FIXED_PKR_RATE: "280",
   });
   await waitFor("http://localhost:8090/api/status");
   run("node e2e/flow.js");
-  run("node e2e/layout.js");
+  // These two do not depend on each other
+  const finished = ["e2e/art.js", "e2e/layout.js"].map(
+    (file) =>
+      new Promise((resolve) => {
+        const child = spawn(process.execPath, [file], { cwd: ROOT, stdio: "inherit" });
+        children.push(child);
+        child.on("exit", resolve);
+      }),
+  );
+  const codes = await Promise.all(finished);
+  if (codes.some((code) => code !== 0)) throw new Error("Browser tests failed");
 })()
   .catch((error) => {
     console.error(error.message);

@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { Button, Checkbox, Heading, Input, InputGroup, InputRightElement, SimpleGrid, Stack, Textarea } from "@chakra-ui/react";
+import { Box, Button, Checkbox, Heading, Input, InputGroup, InputRightElement, SimpleGrid, Stack, Text, Textarea } from "@chakra-ui/react";
 import { ethers } from "ethers";
 import { useNavigate } from "react-router-dom";
+import ArtworkEditor from "../components/ArtworkEditor";
 import OrganizerSignIn from "../components/OrganizerSignIn";
-import { Card, Field, Loading, Notice, Page, imageUrl } from "../components/ui";
+import { Card, Field, Loading, Notice, Page } from "../components/ui";
 import { TOKEN } from "../config";
 import { useChainPass } from "../context/ChainPass";
 import { useSession } from "../context/useSession";
@@ -12,10 +13,15 @@ import { errorMessage } from "../lib/chain";
 import { formatPkr, parseUsdt } from "../lib/money";
 
 const EMPTY = {
-  name: "", description: "", venue: "", imageURI: "", startsAt: "", checkInAt: "", endsAt: "", price: "", supply: "",
+  name: "", artist: "", description: "", venue: "", city: "", theme: "stage", poster: null, allowed: false, startsAt: "", checkInAt: "", endsAt: "", price: "", supply: "",
+  vip: false, vipPrice: "", vipSupply: "", platinum: false, platinumPrice: "", platinumSupply: "",
   canBeResold: true, minResalePrice: "", maxResalePrice: "", royalty: "5", payout: "",
 };
+const TIME_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const toSeconds = (local) => Math.floor(new Date(local).getTime() / 1000);
+// The contract knows the types in this order, so Platinum needs VIP
+const extraTypes = (v) => (!v.vip ? [] : v.platinum ? ["vip", "platinum"] : ["vip"]);
+const TYPE_NAMES = { vip: "VIP", platinum: "Platinum" };
 const whole = (text) => (/^\d{1,6}$/.test(text.trim()) ? Number(text) : null);
 
 // The same limits as the server, checked early
@@ -26,13 +32,21 @@ function findErrors(v) {
   if (v.name.trim().length > 80) errors.name = "Use a shorter title.";
   if (v.venue.trim().length > 200) errors.venue = "Use a shorter venue name.";
   if (v.description.trim().length > 2000) errors.description = "Use a shorter description.";
-  if (v.imageURI.trim() && !imageUrl(v.imageURI.trim())) errors.imageURI = "Use a link that starts with https:// or ipfs://.";
+  if (v.artist.trim().length > 80) errors.artist = "Use a shorter name.";
+  if (v.city.trim().length > 80) errors.city = "Use a shorter city name.";
+  if (v.poster && !v.allowed) errors.allowed = "Confirm that you may use this image, or remove it.";
   if (v.startsAt && toSeconds(v.startsAt) * 1000 < Date.now() + 60000) errors.startsAt = "Choose a time in the future.";
   if (v.checkInAt && toSeconds(v.checkInAt) * 1000 < Date.now() + 60000) errors.checkInAt = "Choose a time in the future.";
   else if (v.checkInAt && v.startsAt && v.checkInAt > v.startsAt) errors.checkInAt = "Check-in must open before the event starts.";
   if (v.endsAt && v.startsAt && v.endsAt <= v.startsAt) errors.endsAt = "The event must end after it starts.";
   if (!parseUsdt(v.price)?.gt(0)) errors.price = "Enter a price above zero, with up to 6 decimals.";
   if (!whole(v.supply)) errors.supply = "Enter a whole number from 1 to 999,999.";
+  for (const type of extraTypes(v)) {
+    if (!parseUsdt(v[`${type}Price`])?.gt(0)) errors[`${type}Price`] = "Enter a price above zero, with up to 6 decimals.";
+    if (!whole(v[`${type}Supply`])) errors[`${type}Supply`] = "Enter a whole number from 1 to 999,999.";
+  }
+  const total = ["supply", ...extraTypes(v).map((type) => `${type}Supply`)].reduce((sum, key) => sum + (whole(v[key]) || 0), 0);
+  if (total > 999999 && !errors.supply) errors.supply = "All types together can have up to 999,999 tickets.";
   if (v.canBeResold) {
     const min = parseUsdt(v.minResalePrice), max = parseUsdt(v.maxResalePrice);
     if (!min) errors.minResalePrice = "Enter a price.";
@@ -74,13 +88,14 @@ function Form() {
     if (Object.keys(errors).length) return;
     setBusy(true);
     setFailure(null);
-    const { name, description, venue, imageURI, canBeResold, payout } = values;
+    const { name, artist, description, venue, city, theme, poster, canBeResold, payout } = values;
     const units = (key) => parseUsdt(values[key]).toString();
     try {
       await api.post("/organizer/requests", {
-        name, description, venue, imageURI, payout: payout.trim(), canBeResold,
+        name, artist, description, venue, city, theme, poster, timeZone: TIME_ZONE, payout: payout.trim(), canBeResold,
         startsAt: toSeconds(values.startsAt), checkInAt: toSeconds(values.checkInAt), endsAt: toSeconds(values.endsAt),
         price: units("price"), supply: whole(values.supply),
+        tiers: extraTypes(values).map((type) => ({ price: units(`${type}Price`), supply: whole(values[`${type}Supply`]) })),
         ...(canBeResold && { minResalePrice: units("minResalePrice"), maxResalePrice: units("maxResalePrice"), royaltyBps: whole(values.royalty) * 100 }),
       });
       navigate("/organizer");
@@ -96,24 +111,45 @@ function Form() {
         <Heading as="h2" size="md" mb={5}>Event</Heading>
         <Stack spacing={5}>
           <Field label="Event title" isRequired error={shown.name}>{input("name")}</Field>
+          <Field label="Artist or performer" error={shown.artist} help="Optional. Printed on every ticket.">{input("artist")}</Field>
           <Field label="Description" error={shown.description} help="Shown publicly. Don't include private details.">
             <Textarea rows={4} value={values.description} onChange={set("description")} />
           </Field>
-          <Field label="Venue" isRequired error={shown.venue}>{input("venue")}</Field>
+          <SimpleGrid columns={{ base: 1, md: 2 }} spacing={5}>
+            <Field label="Venue" isRequired error={shown.venue}>{input("venue")}</Field>
+            <Field label="City" error={shown.city}>{input("city")}</Field>
+          </SimpleGrid>
           <SimpleGrid columns={{ base: 1, md: 3 }} spacing={5}>
             <Field label="Starts" isRequired error={shown.startsAt} help="Your local time">{input("startsAt", { type: "datetime-local" })}</Field>
             <Field label="Check-in opens" isRequired error={shown.checkInAt} help="Resale stops at this time">{input("checkInAt", { type: "datetime-local" })}</Field>
             <Field label="Ends" isRequired error={shown.endsAt} help="Payout can start after this">{input("endsAt", { type: "datetime-local" })}</Field>
           </SimpleGrid>
-          <Field label="Banner image link" error={shown.imageURI} help="Optional. Without one, ChainPass draws a banner for you.">{input("imageURI", { type: "url", placeholder: "https://" })}</Field>
         </Stack>
       </Card>
+      <ArtworkEditor theme={values.theme} poster={values.poster} allowed={values.allowed} error={shown.allowed}
+        details={{ name: values.name, artist: values.artist, venue: values.venue, city: values.city, timeZone: TIME_ZONE, startsAt: values.startsAt ? toSeconds(values.startsAt) : 0 }}
+        onChange={(change) => setValues((old) => ({ ...old, ...change }))} />
       <Card>
         <Heading as="h2" size="md" mb={5}>Tickets</Heading>
+        <Heading as="h3" size="sm" mb={3}>General</Heading>
         <SimpleGrid columns={{ base: 1, md: 2 }} spacing={5} mb={5}>
           <MoneyInput label="Ticket price" isRequired error={shown.price} help="Charged in USDT" value={values.price} onChange={set("price")} />
           <Field label="Number of tickets" isRequired error={shown.supply}>{input("supply", { inputMode: "numeric" })}</Field>
         </SimpleGrid>
+        {["vip", "platinum"].map((type) => (
+          <Box key={type} mb={5}>
+            <Checkbox isChecked={values[type] && (type === "vip" || values.vip)} isDisabled={type === "platinum" && !values.vip}
+              onChange={(e) => { const next = e.target.checked; setValues((old) => ({ ...old, [type]: next })); }}>
+              Add {TYPE_NAMES[type]} tickets{type === "platinum" && !values.vip && " (needs VIP first)"}
+            </Checkbox>
+            {extraTypes(values).includes(type) && (
+              <SimpleGrid columns={{ base: 1, md: 2 }} spacing={5} mt={3}>
+                <MoneyInput label={`${TYPE_NAMES[type]} price`} isRequired error={shown[`${type}Price`]} help="Charged in USDT" value={values[`${type}Price`]} onChange={set(`${type}Price`)} />
+                <Field label={`${TYPE_NAMES[type]} quantity`} isRequired error={shown[`${type}Supply`]}>{input(`${type}Supply`, { inputMode: "numeric" })}</Field>
+              </SimpleGrid>
+            )}
+          </Box>
+        ))}
         <Checkbox isChecked={values.canBeResold} onChange={(e) => { const next = e.target.checked; setValues((old) => ({ ...old, canBeResold: next })); }}>Allow resale</Checkbox>
         {values.canBeResold && (
           <SimpleGrid columns={{ base: 1, md: 3 }} spacing={5} mt={5}>
@@ -122,6 +158,7 @@ function Form() {
             <Field label="Your royalty (%)" error={shown.royalty} help="Your share of each resale">{input("royalty", { inputMode: "numeric" })}</Field>
           </SimpleGrid>
         )}
+        {values.canBeResold && values.vip && <Text mt={3} fontSize="sm" color="navy.500">These are the limits for General tickets. For VIP and Platinum they grow with the ticket price: a type that costs twice as much gets twice the limits.</Text>}
       </Card>
       <Card>
         <Heading as="h2" size="md" mb={5}>Payout</Heading>

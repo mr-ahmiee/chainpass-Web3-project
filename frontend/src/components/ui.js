@@ -1,14 +1,15 @@
 import { useRef } from "react";
 import {
   Alert, AlertDescription, AlertDialog, AlertDialogBody, AlertDialogContent, AlertDialogFooter, AlertDialogHeader, AlertDialogOverlay,
-  AlertIcon, Badge, Box, Button, Center, Flex, FormControl, FormErrorMessage, FormHelperText, FormLabel, Heading, HStack, Image, Link,
+  AlertIcon, Badge, Box, Button, Center, Flex, FormControl, FormErrorMessage, FormHelperText, FormLabel, Heading, HStack, Link,
   Spinner, Stack, Table, TableContainer, Tbody, Text, Th, Thead, Tr,
 } from "@chakra-ui/react";
 import { Link as RouterLink } from "react-router-dom";
 import { useChainPass } from "../context/ChainPass";
 import { explorerAddress } from "../config";
-import { STATE, clock, formatDate, shortAddress } from "../lib/chain";
+import { STATE, TIERS, clock, formatDate, shortAddress } from "../lib/chain";
 import { formatPkr, formatUsdt } from "../lib/money";
+import { EventArt } from "./Art";
 
 export function LogoMark({ size = 32 }) {
   return (
@@ -108,47 +109,34 @@ export function Address({ value }) {
   return url ? <Link href={url} isExternal color="brand.600">{text}</Link> : text;
 }
 
-// Only plain web or IPFS images; anything else falls back to the generated artwork
-export function imageUrl(uri) {
-  if (/^ipfs:\/\/[\w./-]+$/.test(uri || "")) return uri.replace("ipfs://", "https://ipfs.io/ipfs/");
-  return /^https:\/\/\S+$/.test(uri || "") ? uri : null;
-}
+const TIER_STYLES = [
+  { bg: "navy.100", color: "navy.700" },
+  { bgGradient: "linear(to-r, #f7dc85, #e0a93a)", color: "#3d2700" },
+  { bgGradient: "linear(to-r, #cfeffb, #cdbdff, #ffd0ee)", color: "#2a1b57" },
+];
+export const TierPill = ({ tier }) => <Pill {...TIER_STYLES[tier]}>{TIERS[tier]}</Pill>;
 
-const ART = [["#0f2239", "#24a99c"], ["#07453f", "#8edbd2"], ["#214067", "#f2b84b"], ["#17304f", "#ef8a6f"]];
-
-export function EventArt({ event, ...props }) {
-  const seed = Number(event.id) * 137;
-  const [background, line] = ART[seed % ART.length];
-  const x = 60 + (seed % 280);
-  const artwork = (
-    <Box as="svg" viewBox="0 0 400 220" preserveAspectRatio="xMidYMid slice" w="100%" h="100%" aria-hidden="true">
-      <rect width="400" height="220" fill={background} />
-      {[30, 62, 94, 126, 158, 190, 222, 254].map((r) => (
-        <circle key={r} cx={x} cy="220" r={r} fill="none" stroke={line} strokeWidth="9" opacity={1 - r / 290} />
-      ))}
-    </Box>
-  );
-  const url = imageUrl(event.imageURI);
-  return (
-    <Box overflow="hidden" bg={background} {...props}>
-      {url ? <Image src={url} alt="" w="100%" h="100%" objectFit="cover" fallback={artwork} referrerPolicy="no-referrer" /> : artwork}
-    </Box>
-  );
+/** Lowest ticket price, marked "From" when the event has several types */
+export function FromPrice({ event }) {
+  if (!event.tiers || event.tiers.length === 1) return <Price value={event.price} />;
+  const lowest = event.tiers.reduce((min, t) => (t.price.lt(min) ? t.price : min), event.price);
+  return <><Text as="span" fontSize="xs" color="navy.500">From</Text><Price value={lowest} /></>;
 }
 
 export function EventCard({ event, to, sample, footer }) {
   const body = (
     <Stack as="article" h="100%" spacing={0} bg="white" border="1px solid" borderColor="navy.100" borderRadius="16px" overflow="hidden"
       transition="border-color .15s, box-shadow .15s" _hover={to ? { borderColor: "brand.400", boxShadow: "md" } : undefined}>
-      <EventArt event={event} h="170px" />
+      <EventArt event={event} h="190px" />
       <Stack p={5} spacing={2} flex="1">
         <HStack justify="space-between" align="flex-start">
           {sample ? <Pill colorScheme="orange">Sample event</Pill> : <StageBadge event={event} />}
-          <Box textAlign="right"><Price value={event.price} /></Box>
+          <Box textAlign="right"><FromPrice event={event} /></Box>
         </HStack>
         <Heading as="h3" size="md" overflowWrap="anywhere">{event.name}</Heading>
+        {event.artist && <Text fontSize="sm" fontWeight={700} color="brand.600">{event.artist}</Text>}
         <Text fontSize="sm" color="navy.500">{formatDate(event.startsAt)}</Text>
-        <Text fontSize="sm" color="navy.500" noOfLines={1}>{event.venue || "Venue not announced"}</Text>
+        <Text fontSize="sm" color="navy.500" noOfLines={1}>{event.place || event.venue || "Venue not announced"}</Text>
         {footer || (!sample && (
           <Text fontSize="sm" fontWeight={600} mt="auto" pt={2}>{event.left} of {event.supply} tickets left</Text>
         ))}

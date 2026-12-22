@@ -1,5 +1,5 @@
 import { Heading, SimpleGrid, Stack, Td, Text, Tr } from "@chakra-ui/react";
-import { STATE, formatDate, percent, ticketNumber } from "../lib/chain";
+import { STATE, TIERS, formatDate, percent, ticketNumber } from "../lib/chain";
 import { formatUsdt } from "../lib/money";
 import { Address, Card, DataTable, Loading, Notice, Stat } from "./ui";
 
@@ -9,7 +9,7 @@ export function MoneyStats({ event }) {
   const cancelled = event.state === STATE.CANCELLED;
   return (
     <SimpleGrid columns={{ base: 1, sm: 2, lg: 4 }} spacing={4}>
-      <Stat label="Tickets sold" value={`${event.sold} of ${event.supply}`} note={`${formatUsdt(event.price)} each`} />
+      <Stat label="Tickets sold" value={`${event.sold} of ${event.supply}`} note={event.tiers.map((t) => (event.tiers.length > 1 ? `${t.name}: ${t.sold} of ${t.supply} at ${formatUsdt(t.price)}` : `${formatUsdt(t.price)} each`)).join(". ")} />
       <Stat label="Held in escrow" value={formatUsdt(event.escrow)} note={cancelled ? "Owed to ticket holders" : event.state === STATE.SETTLED ? "Everything was paid out" : "Locked until settlement or refund"} />
       {cancelled ? (
         <Stat label="Refunded" value={formatUsdt(event.refunded)} />
@@ -32,10 +32,10 @@ export function EventTables({ report, error }) {
         <Heading as="h2" size="md" mb={1}>Sold tickets</Heading>
         <Text color="navy.500" mb={4}>{report.checkedIn} checked in. Entry records are kept by the ChainPass server, not on the blockchain.</Text>
         {!tickets.length ? <Text color="navy.500">No tickets sold yet.</Text> : (
-          <DataTable head={["Ticket", "Owner", "Entry"]}>
+          <DataTable head={["Ticket", "Type", "Owner", "Entry"]}>
             {tickets.map((t) => (
               <Tr key={t.id}>
-                <Td>#{ticketNumber(t.id)}</Td><Td>{t.owner ? <Address value={t.owner} /> : "Refunded"}</Td>
+                <Td>#{ticketNumber(t.id)}</Td><Td>{TIERS[t.tier]}</Td><Td>{t.owner ? <Address value={t.owner} /> : "Refunded"}</Td>
                 <Td>{t.checkedInAt ? `Checked in ${formatDate(t.checkedInAt)}` : "Not used"}</Td>
               </Tr>
             ))}

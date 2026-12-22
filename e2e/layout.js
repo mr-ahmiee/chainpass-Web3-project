@@ -31,7 +31,9 @@ const { chromium, rpc, check, user, go, connect, errors, OUT, fails } = require(
         [guest, "/organizer", "organizer-signin"],
         [guest, "/gate", "gate"],
         [guest, "/nope", "404"],
+        [guest, "/collection", "collection"],
         [org, "/tickets", "tickets"],
+        [org, "/tickets/1000002", "ticket"],
         [org, "/resale", "resale"],
         [org, "/organizer", "organizer"],
         [org, "/organizer/new", "request"],
@@ -41,6 +43,8 @@ const { chromium, rpc, check, user, go, connect, errors, OUT, fails } = require(
       ]) {
         await go(page, url);
         await page.waitForTimeout(700);
+        // Wait for pictures, so the screenshots show them
+        await page.waitForFunction(() => !document.querySelector("[data-picture=loading]"), null, { timeout: 15000 });
         const [width, screen, headings] = await page.evaluate(() => [
           document.documentElement.scrollWidth,
           innerWidth,

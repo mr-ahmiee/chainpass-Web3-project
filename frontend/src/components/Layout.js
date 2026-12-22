@@ -11,7 +11,7 @@ import { useGetTestMoney } from "./PayButton";
 import { Logo } from "./ui";
 
 const LINKS = [
-  ["/events", "Events"], ["/resale", "Resale"], ["/tickets", "My tickets"], ["/organizer", "Organizer"], ["/gate", "Gate staff"],
+  ["/events", "Events"], ["/resale", "Resale"], ["/tickets", "My tickets"], ["/collection", "Collection"], ["/organizer", "Organizer"], ["/gate", "Gate staff"],
 ];
 
 const NavItem = ({ to, children, ...props }) => (

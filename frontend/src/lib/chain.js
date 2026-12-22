@@ -5,6 +5,7 @@ import { ADDRESSES, CHAIN, CHAIN_ID } from "../config";
 import { ApiError, api } from "./api";
 
 export const STATE = { DRAFT: 0, ACTIVE: 1, COMPLETED: 2, CANCELLED: 3, DISPUTED: 4, SETTLED: 5 };
+export const TIERS = ["General", "VIP", "Platinum"];
 export const TICKETS_PER_EVENT = 1000000;
 export const DOMAIN = { name: "ChainPass", version: "2", chainId: CHAIN_ID, verifyingContract: ADDRESSES.tickets };
 
@@ -44,18 +45,37 @@ async function loadPages(loadPage) {
   }
 }
 
-function toEvent(e, id, detailsText) {
+/** Resale limits for one ticket type. They grow with its price, rounded down like in the contract. */
+export function resaleLimits(event, tier) {
+  const { price } = event.tiers[tier];
+  return [event.minResalePrice, event.maxResalePrice].map((limit) => limit.mul(price).div(event.price));
+}
+
+function toEvent(e, extraTiers, id, detailsText) {
   // The contract stores a hash of the description, so an edited one is not shown as genuine
   const genuine = detailsText !== undefined && ethers.utils.id(detailsText) === e.detailsHash;
   const details = genuine ? JSON.parse(detailsText) : {};
   const now = clock();
+  const others = extraTiers.map((t) => ({ price: t.price, supply: t.supply, sold: t.sold }));
+  const general = {
+    price: e.price,
+    supply: e.supply - others.reduce((n, t) => n + t.supply, 0),
+    // The two reads can be a block apart, so never go below zero
+    sold: Math.max(0, e.sold - others.reduce((n, t) => n + t.sold, 0)),
+  };
   return {
     id,
+    // One entry per ticket type: General, then VIP and Platinum if the event has them
+    tiers: [general, ...others].map((t, i) => ({ ...t, name: TIERS[i], left: Math.max(0, t.supply - t.sold) })),
     genuine,
     name: details.name || `Event #${id}`,
     description: details.description || "",
     venue: details.venue || "",
-    imageURI: details.imageURI || "",
+    city: details.city || "",
+    place: [details.venue, details.city].filter(Boolean).join(", "),
+    artist: details.artist || "",
+    // Names the artwork on the server. Empty when the description is not the approved one.
+    ref: details.ref || "",
     startsAt: details.startsAt || e.endsAt,
     state: e.state,
     price: e.price,
@@ -90,12 +110,15 @@ function toEvent(e, id, detailsText) {
 
 export async function loadEvents() {
   const contract = ticketsContract();
-  const events = await loadPages((offset, limit) => contract.getEvents(offset, limit));
+  const [events, extraTiers] = await Promise.all([
+    loadPages((offset, limit) => contract.getEvents(offset, limit)),
+    loadPages((offset, limit) => contract.getExtraTiers(offset, limit)),
+  ]);
   // Tickets and money do not depend on the server, so events still load without it.
   // The count lets the server notice an event it has not read yet.
   const described = await api.get(`/events?count=${events.length}`).catch(() => null);
   const details = new Map((described?.events || []).map((e) => [e.id, e.details]));
-  return { events: events.map((e, i) => toEvent(e, i + 1, details.get(i + 1))), serverDown: !described };
+  return { events: events.map((e, i) => toEvent(e, extraTiers[i] || [], i + 1, details.get(i + 1))), serverDown: !described };
 }
 
 export async function loadTickets(eventId) {
@@ -104,6 +127,7 @@ export async function loadTickets(eventId) {
   return tickets.map((t) => ({
     id: t.ticketId.toNumber(),
     eventId,
+    tier: t.tier,
     // Null once refunded
     owner: isZero(t.owner) ? null : t.owner,
     refundValue: t.refundValue,

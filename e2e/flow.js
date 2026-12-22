@@ -84,7 +84,7 @@ const balance = async (a) => {
   };
   const qr = async (p, id, file) => {
     await go(p, "/tickets");
-    await p.locator(`[data-ticket='${id}']`).getByRole("button", { name: "Show entry QR" }).click();
+    await p.locator(`[data-ticket='${id}']`).getByRole("link", { name: "View QR" }).click();
     await p.getByRole("button", { name: "Create entry QR" }).click();
     await p.getByTestId("entry-qr").waitFor();
     await p.getByTestId("entry-qr").screenshot({ path: OUT + file });

@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { Box, Button, Flex, Heading, HStack, Input, Select, SimpleGrid, Stack, Text } from "@chakra-ui/react";
+import { DesignArt } from "../components/Art";
 import AdminOnly from "../components/AdminSignIn";
 import { Address, Card, Confirm, EmptyState, EventCard, Field, Notice, Page, Price, Ready, Row } from "../components/ui";
 import { useChainPass } from "../context/ChainPass";
 import { useLive } from "../context/useEvent";
 import { api } from "../lib/api";
-import { clock, formatDate, formatDuration, percent, ticketsContract } from "../lib/chain";
+import { TIERS, clock, formatDate, formatDuration, percent, ticketsContract } from "../lib/chain";
 import { formatUsdt } from "../lib/money";
 
 const DAY = 86400;
@@ -24,13 +25,15 @@ function Request({ request, rules, reload }) {
   const [window, setWindow] = useState(String(3 * DAY));
   const [busy, setBusy] = useState(false);
   const { details, terms } = request;
+  const types = [{ price: terms.price, supply: terms.supply }, ...terms.tiers];
   const late = terms.checkInAt <= clock();
   const close = () => setDialog(null);
 
   const approve = async () => {
     setBusy(true);
     await transact("Approve event", (signer) =>
-      ticketsContract(signer).createEvent({ ...terms, payout: request.payout, disputeWindow: Number(window), detailsHash: request.detailsHash }, true));
+      ticketsContract(signer).createTieredEvent(
+        { ...terms, payout: request.payout, disputeWindow: Number(window), detailsHash: request.detailsHash }, terms.tiers.map((t) => ({ ...t, sold: 0 })), true));
     await reload();
     setBusy(false);
   };
@@ -51,10 +54,15 @@ function Request({ request, rules, reload }) {
       <Heading as="h3" size="sm" overflowWrap="anywhere">{details.name}</Heading>
       <Text fontSize="sm" color="navy.500" mb={3}>From {request.organizer}, sent {formatDate(request.createdAt)}</Text>
       {details.description && <Text fontSize="sm" mb={3} whiteSpace="pre-wrap" noOfLines={6}>{details.description}</Text>}
+      <SimpleGrid columns={3} spacing={2} mb={3}>
+        {types.map((t, i) => <DesignArt key={i} event={{ ...details, id: request.id }} tier={i} />)}
+      </SimpleGrid>
+      {details.poster && <Text fontSize="sm" mb={2}>The organizer uploaded this poster and confirmed they may use it. Reject it if it shows a person, brand or logo they cannot speak for.</Text>}
       <Box as="dl" fontSize="sm">
-        <Row label="Venue">{details.venue}</Row>
+        {details.artist && <Row label="Artist">{details.artist}</Row>}
+        <Row label="Venue">{[details.venue, details.city].filter(Boolean).join(", ")}</Row>
         <Row label="Check-in, start, end">{[terms.checkInAt, details.startsAt, terms.endsAt].map((t) => formatDate(t)).join(" / ")}</Row>
-        <Row label="Tickets">{terms.supply} at <Price inline value={terms.price} /></Row>
+        {types.map((t, i) => <Row key={i} label={types.length > 1 ? `${TIERS[i]} tickets` : "Tickets"}>{t.supply} at <Price inline value={t.price} /></Row>)}
         <Row label="Resale">{terms.maxResalePrice === "0" ? "Not allowed" : `${formatUsdt(terms.minResalePrice)} to ${formatUsdt(terms.maxResalePrice)}, ${percent(terms.royaltyBps)} royalty`}</Row>
         <Row label="Payout wallet"><Address value={request.payout} /></Row>
         <Row label="Payout check">{request.payoutProof || "Not confirmed yet"}</Row>
