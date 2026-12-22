@@ -7,6 +7,7 @@ const API = "https://api.etherscan.io/v2/api";
 const CONTRACTS = {
   MockUSDT: { source: "contracts/MockUSDT.sol", key: "token" },
   ChainPassTickets: { source: "contracts/ChainPassTickets.sol", key: "tickets" },
+  PlatformWallet: { source: "contracts/PlatformWallet.sol", key: "platform" },
 };
 
 async function main() {

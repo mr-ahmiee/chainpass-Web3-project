@@ -12,8 +12,8 @@ const CONTRACTS_DIR = path.join(__dirname, "..", "frontend", "src", "contracts")
 const DEPLOYMENTS_FILE = process.env.DEPLOYMENTS_FILE || path.join(CONTRACTS_DIR, "deployments.json");
 
 // In basis points: 100 = 1%
-const PLATFORM_FEE_BPS = Number(process.env.PLATFORM_FEE_BPS || 500);
-const RESALE_FEE_BPS = Number(process.env.RESALE_FEE_BPS || 200);
+const PLATFORM_FEE_BPS = Number(process.env.PLATFORM_FEE_BPS || 200);
+const RESALE_FEE_BPS = Number(process.env.RESALE_FEE_BPS || 100);
 // Shortest dispute window an event may use. Short on test networks, so the full flow can be shown.
 const MIN_DISPUTE_SECONDS = Number(process.env.MIN_DISPUTE_SECONDS || 600);
 
@@ -42,7 +42,9 @@ async function main() {
   const tickets = await deploy("ChainPassTickets", token.address, deployer.address, MIN_DISPUTE_SECONDS);
 
   const c = tickets.contract;
-  await (await c.setFees(PLATFORM_FEE_BPS, RESALE_FEE_BPS, deployer.address)).wait();
+  // The platform's money goes here first. The admin page chooses the wallet it is passed on to.
+  const platform = await deploy("PlatformWallet", deployer.address, operator, deployer.address);
+  await (await c.setFees(PLATFORM_FEE_BPS, RESALE_FEE_BPS, platform.address)).wait();
   await (await c.grantRole(await c.EVENT_MANAGER_ROLE(), operator)).wait();
   await (await c.grantRole(await c.SETTLER_ROLE(), operator)).wait();
   // Where wallets find ticket names and pictures. Without it, tokenURI is empty and wallets show a blank NFT.
@@ -53,12 +55,12 @@ async function main() {
   } else {
     console.warn("PUBLIC_URL is not set, so wallets cannot show ticket names or pictures. Set it later with scripts/set-public-url.js.");
   }
-  console.log(`Contract owner and fee receiver: ${deployer.address}`);
+  console.log(`Contract owner and first admin wallet: ${deployer.address}`);
   console.log(`Server wallet for admin actions: ${operator}`);
   await fund(deployer, operator);
   console.log(`Fees: ${PLATFORM_FEE_BPS / 100}% of ticket sales, ${RESALE_FEE_BPS / 100}% of resales`);
 
-  save(chainId, token, tickets);
+  save(chainId, token, tickets, platform);
 }
 
 /** Gives the server's wallet a little test ETH for network fees */
@@ -78,21 +80,22 @@ async function deploy(name, ...args) {
   return { contract, address: contract.address, receipt, args };
 }
 
-function save(chainId, token, tickets) {
+function save(chainId, token, tickets, platform) {
   const deployments = fs.existsSync(DEPLOYMENTS_FILE) ? JSON.parse(fs.readFileSync(DEPLOYMENTS_FILE)) : {};
   deployments[chainId] = {
     network: ALLOWED_CHAINS[chainId],
     tickets: tickets.address,
     token: token.address,
-    transactions: { tickets: tickets.receipt.transactionHash, token: token.receipt.transactionHash },
-    constructorArguments: { MockUSDT: token.args, ChainPassTickets: tickets.args },
+    platform: platform.address,
+    transactions: { tickets: tickets.receipt.transactionHash, token: token.receipt.transactionHash, platform: platform.receipt.transactionHash },
+    constructorArguments: { MockUSDT: token.args, ChainPassTickets: tickets.args, PlatformWallet: platform.args },
     block: token.receipt.blockNumber,
     deployedAt: new Date().toISOString(),
   };
   fs.writeFileSync(DEPLOYMENTS_FILE, JSON.stringify(deployments, null, 2) + "\n");
 
   // The website needs only the ABI, not the bytecode
-  for (const name of ["ChainPassTickets", "MockUSDT"]) {
+  for (const name of ["ChainPassTickets", "MockUSDT", "PlatformWallet"]) {
     const { abi } = artifacts.readArtifactSync(name);
     fs.writeFileSync(path.join(CONTRACTS_DIR, `${name}.json`), JSON.stringify({ contractName: name, abi }, null, 2) + "\n");
   }
