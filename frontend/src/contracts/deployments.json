@@ -1,0 +1,13 @@
+{
+  "31337": {
+    "network": "Hardhat Local",
+    "eventCreator": "0x2279B7A0a67DB372996a5FaB50D91eAA73d2eBe6",
+    "eventReader": "0x8A791620dd6260079BF849Dc5567aDC3F2FdC318",
+    "transactions": {
+      "eventCreator": "0x65c2998f99a695c8e7b1d965899192a605240aa0457dfe8d3493cf91d0648bf6",
+      "eventReader": "0xf3220cb8848424cd33007c2e301bed9fb78c9f8be580514da40c55d4a580d29a"
+    },
+    "block": 9,
+    "deployedAt": "2026-12-22T14:07:43.760Z"
+  }
+}

@@ -117,6 +117,15 @@ contract Event is ERC721, ReentrancyGuard, AccessControl, EIP712 {
         uint time;
     }
 
+    /// One completed resale. Kept on-chain because free RPC endpoints drop old logs.
+    struct Resale {
+        address seller;
+        uint48 ticketID;
+        uint48 time;
+        address buyer;
+        uint price;
+    }
+
     /// Control Event Status at a granular level
     enum Stages { Prep, Active, CheckinOpen, Cancelled, Closed }
     // Stages public stage = Stages.Prep;
@@ -184,8 +193,11 @@ contract Event is ERC721, ReentrancyGuard, AccessControl, EIP712 {
     mapping(bytes32 => bool) public usedEntryCodes;
     uint public numCheckedIn;
 
-    // resale totals
-    uint public resaleCount;
+    // everyone who has ever been gate staff; hasRole says who still is
+    address[] private scanners;
+
+    // resale history and totals
+    Resale[] public resales;
     uint public resaleVolume;
     uint public resaleRoyalties;
 
@@ -285,7 +297,7 @@ contract Event is ERC721, ReentrancyGuard, AccessControl, EIP712 {
             balances[platformFeeRecipient] += platformFee;
         }
 
-        resaleCount++;
+        resales.push(Resale(seller, uint48(ticketID), uint48(block.timestamp), msg.sender, ticketPrice));
         resaleVolume += ticketPrice;
         resaleRoyalties += royalty;
 
@@ -505,6 +517,22 @@ contract Event is ERC721, ReentrancyGuard, AccessControl, EIP712 {
         require(royaltyPercent * 100 + _feeBps <= 10000, "Royalty plus platform fee exceeds 100%");
         platformFeeBps = _feeBps;
         platformFeeRecipient = _recipient;
+    }
+
+    /// @notice Everyone who has ever been gate staff. Check hasRole for who still is.
+    function getScanners() external view returns (address[] memory) {
+        return scanners;
+    }
+
+    function numResales() external view returns (uint) {
+        return resales.length;
+    }
+
+    function _grantRole(bytes32 role, address account) internal override {
+        if (role == SCANNER_ROLE && !hasRole(role, account)) {
+            scanners.push(account);
+        }
+        super._grantRole(role, account);
     }
 
     function supportsInterface(bytes4 interfaceId) public view override(ERC721, AccessControl) returns (bool) {

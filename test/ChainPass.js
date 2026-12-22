@@ -12,6 +12,8 @@ describe("ChainPass", function () {
     getInfo: async (...a) => (await deployReader()).getInfo(...a),
     getEvents: async (...a) => (await deployReader()).getEvents(...a),
     getTickets: async (...a) => (await deployReader()).getTickets(...a),
+    getResales: async (...a) => (await deployReader()).getResales(...a),
+    getScanners: async (...a) => (await deployReader()).getScanners(...a),
     getAccount: async (...a) => (await deployReader()).getAccount(...a),
   };
   const config = (o = {}) => ({
@@ -156,7 +158,9 @@ describe("ChainPass", function () {
       const role = await event.SCANNER_ROLE();
       await expect(event.connect(stranger).grantRole(role, stranger.address)).to.be.reverted;
       await expect(event.connect(scanner).grantRole(role, stranger.address)).to.be.reverted;
+      expect(await reader.getScanners(event.address)).to.deep.equal([scanner.address]);
       await event.revokeRole(role, scanner.address);
+      expect(await reader.getScanners(event.address)).to.deep.equal([ethers.constants.AddressZero]);
       await expect(event.connect(scanner).redeemTicket(...(await sign(customer, event, 0)))).to.be.reverted;
     });
 
@@ -241,6 +245,9 @@ describe("ChainPass", function () {
       expect(await event.balances(customer.address)).to.equal(1999 - 199 - 39);
       expect(await event.balances(organizer.address)).to.equal(PRICE + 199);
       await expect(event.connect(platform).withdraw()).to.changeEtherBalance(platform, 39);
+      const [sale] = await reader.getResales(event.address, 0, 50);
+      expect([+sale.ticketID, sale.seller, sale.buyer, +sale.price]).to.deep.equal([0, customer.address, buyer.address, 1999]);
+      expect(await reader.getResales(event.address, 1, 50)).to.have.length(0);
       const info = await reader.getInfo(event.address);
       expect([+info.resaleCount, +info.resaleVolume, +info.resaleRoyalties]).to.deep.equal([1, 1999, 199]);
     });

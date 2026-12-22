@@ -11,9 +11,10 @@ module.exports = {
   solidity: {
     version: "0.8.17",
     // Optimized for size: EventCreator embeds Event and must stay under 24576 bytes
-    settings: { optimizer: { enabled: true, runs: 1 } },
+    settings: { optimizer: { enabled: true, runs: 1 }, viaIR: true },
   },
   networks: {
+    localhost: { url: process.env.LOCAL_RPC_URL || "http://127.0.0.1:8545" },
     // Test network only. There is deliberately no mainnet entry.
     sepolia: {
       url: SEPOLIA_RPC_URL || "https://ethereum-sepolia-rpc.publicnode.com",

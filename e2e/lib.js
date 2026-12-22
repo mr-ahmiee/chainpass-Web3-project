@@ -1,0 +1,119 @@
+// Shared helpers. The wallet is a stand-in that signs with the local test chain's accounts
+const { chromium } = require("playwright-core"),
+  fs = require("fs"),
+  { execFileSync } = require("child_process");
+const RPC = "http://127.0.0.1:8546",
+  BASE = "http://localhost:8090",
+  OUT = __dirname + "/output/";
+fs.mkdirSync(OUT, { recursive: true });
+const rpc = async (method, params = []) => {
+  const j = await (
+    await fetch(RPC, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+    })
+  ).json();
+  if (j.error) throw Error(j.error.message);
+  return j.result;
+};
+const stub = ({ account, RPC }) => {
+  const L = {};
+  window.__reject = null;
+  window.ethereum = {
+    isMetaMask: true,
+    on: (e, f) => (L[e] = L[e] || []).push(f),
+    removeListener: () => {},
+    request: async ({ method, params }) => {
+      if (method === "eth_requestAccounts" || method === "eth_accounts")
+        return method === "eth_requestAccounts" || localStorage.c ? ((localStorage.c = 1), [account]) : [];
+      if (/^wallet_/.test(method)) return null;
+      if (window.__reject === method) throw Object.assign(Error("User denied"), { code: 4001 });
+      const r = await fetch(RPC, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params: params || [] }),
+      });
+      const j = await r.json();
+      if (j.error) throw Object.assign(Error(j.error.message), j.error);
+      return j.result;
+    },
+  };
+};
+let fails = 0;
+const results = [];
+const check = (n, ok, x = "") => {
+  results.push([n, !!ok]);
+  if (!ok) fails++;
+  console.log((ok ? "PASS " : "FAIL ") + n + (ok ? "" : "  " + x));
+};
+const errors = [];
+async function user(browser, account, opt = {}) {
+  const c = await browser.newContext({ viewport: { width: 1280, height: 900 }, permissions: ["camera"], ...opt });
+  if (account) await c.addInitScript(stub, { account, RPC });
+  const p = await c.newPage();
+  p.setDefaultTimeout(12000);
+  p.on("console", (m) => m.type() === "error" && errors.push(m.text().slice(0, 200)));
+  p.on("pageerror", (e) => errors.push("PAGE " + e.message));
+  return p;
+}
+const go = (p, u) => p.goto(BASE + u, { waitUntil: "load" });
+const connect = async (p) => {
+  await p.locator("header").getByRole("button", { name: "Connect wallet" }).click();
+  await p.locator("header").getByRole("button", { name: /0x/i }).waitFor();
+};
+const done = (p, label) =>
+  p
+    .getByText(label + ": confirmed")
+    .first()
+    .waitFor();
+const cam = (png, name) => {
+  const f = OUT + name + ".mjpeg";
+  execFileSync("ffmpeg", [
+    "-loglevel",
+    "error",
+    "-y",
+    "-loop",
+    "1",
+    "-i",
+    png,
+    "-vf",
+    "scale=420:420,pad=640:480:110:30:color=gray",
+    "-t",
+    "1",
+    "-r",
+    "10",
+    "-pix_fmt",
+    "yuvj420p",
+    "-q:v",
+    "2",
+    f,
+  ]);
+  return f;
+};
+const camBrowser = (f) =>
+  chromium.launch({
+    channel: "chrome",
+    args: [
+      "--use-fake-ui-for-media-stream",
+      "--use-fake-device-for-media-stream",
+      "--use-file-for-fake-video-capture=" + f,
+    ],
+  });
+module.exports = {
+  chromium,
+  rpc,
+  check,
+  user,
+  go,
+  connect,
+  done,
+  cam,
+  camBrowser,
+  errors,
+  OUT,
+  results,
+  fails: () => fails,
+  RPC,
+  BASE,
+};

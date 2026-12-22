@@ -7,7 +7,8 @@ const fs = require("fs");
 const path = require("path");
 
 const CONTRACTS_DIR = path.join(__dirname, "..", "frontend", "src", "contracts");
-const DEPLOYMENTS_FILE = path.join(CONTRACTS_DIR, "deployments.json");
+// DEPLOYMENTS_FILE lets the browser tests keep their addresses apart from yours
+const DEPLOYMENTS_FILE = process.env.DEPLOYMENTS_FILE || path.join(CONTRACTS_DIR, "deployments.json");
 
 // Platform share of each resale, in basis points (200 = 2%)
 const PLATFORM_FEE_BPS = Number(process.env.PLATFORM_FEE_BPS || 200);

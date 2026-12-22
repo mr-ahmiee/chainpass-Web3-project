@@ -1,0 +1,493 @@
+{
+  "contractName": "EventReader",
+  "abi": [
+    {
+      "inputs": [
+        {
+          "internalType": "contract Event[]",
+          "name": "list",
+          "type": "address[]"
+        },
+        {
+          "internalType": "address",
+          "name": "account",
+          "type": "address"
+        }
+      ],
+      "name": "getAccount",
+      "outputs": [
+        {
+          "components": [
+            {
+              "internalType": "uint256",
+              "name": "ticketCount",
+              "type": "uint256"
+            },
+            {
+              "internalType": "uint256",
+              "name": "balance",
+              "type": "uint256"
+            },
+            {
+              "internalType": "bool",
+              "name": "isScanner",
+              "type": "bool"
+            },
+            {
+              "internalType": "bool",
+              "name": "refundClaimed",
+              "type": "bool"
+            }
+          ],
+          "internalType": "struct EventReader.AccountView[]",
+          "name": "result",
+          "type": "tuple[]"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "contract EventCreator",
+          "name": "factory",
+          "type": "address"
+        },
+        {
+          "internalType": "uint256",
+          "name": "offset",
+          "type": "uint256"
+        },
+        {
+          "internalType": "uint256",
+          "name": "limit",
+          "type": "uint256"
+        }
+      ],
+      "name": "getEvents",
+      "outputs": [
+        {
+          "components": [
+            {
+              "internalType": "address",
+              "name": "eventAddress",
+              "type": "address"
+            },
+            {
+              "internalType": "address",
+              "name": "organizer",
+              "type": "address"
+            },
+            {
+              "internalType": "string",
+              "name": "name",
+              "type": "string"
+            },
+            {
+              "internalType": "string",
+              "name": "symbol",
+              "type": "string"
+            },
+            {
+              "components": [
+                {
+                  "internalType": "string",
+                  "name": "description",
+                  "type": "string"
+                },
+                {
+                  "internalType": "string",
+                  "name": "venue",
+                  "type": "string"
+                },
+                {
+                  "internalType": "string",
+                  "name": "imageURI",
+                  "type": "string"
+                },
+                {
+                  "internalType": "uint256",
+                  "name": "eventDate",
+                  "type": "uint256"
+                }
+              ],
+              "internalType": "struct EventDetails",
+              "name": "details",
+              "type": "tuple"
+            },
+            {
+              "internalType": "enum Event.Stages",
+              "name": "stage",
+              "type": "uint8"
+            },
+            {
+              "internalType": "uint256",
+              "name": "price",
+              "type": "uint256"
+            },
+            {
+              "internalType": "uint256",
+              "name": "numTickets",
+              "type": "uint256"
+            },
+            {
+              "internalType": "uint256",
+              "name": "numTicketsLeft",
+              "type": "uint256"
+            },
+            {
+              "internalType": "uint256",
+              "name": "numTicketsUsed",
+              "type": "uint256"
+            },
+            {
+              "internalType": "uint256",
+              "name": "numCheckedIn",
+              "type": "uint256"
+            },
+            {
+              "internalType": "bool",
+              "name": "canBeResold",
+              "type": "bool"
+            },
+            {
+              "internalType": "uint256",
+              "name": "royaltyPercent",
+              "type": "uint256"
+            },
+            {
+              "internalType": "uint256",
+              "name": "platformFeeBps",
+              "type": "uint256"
+            },
+            {
+              "internalType": "uint256",
+              "name": "minResalePrice",
+              "type": "uint256"
+            },
+            {
+              "internalType": "uint256",
+              "name": "maxResalePrice",
+              "type": "uint256"
+            },
+            {
+              "internalType": "uint256",
+              "name": "resaleCount",
+              "type": "uint256"
+            },
+            {
+              "internalType": "uint256",
+              "name": "resaleVolume",
+              "type": "uint256"
+            },
+            {
+              "internalType": "uint256",
+              "name": "resaleRoyalties",
+              "type": "uint256"
+            },
+            {
+              "internalType": "uint256",
+              "name": "createdAtBlock",
+              "type": "uint256"
+            }
+          ],
+          "internalType": "struct EventReader.EventInfo[]",
+          "name": "page",
+          "type": "tuple[]"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "contract Event",
+          "name": "e",
+          "type": "address"
+        }
+      ],
+      "name": "getInfo",
+      "outputs": [
+        {
+          "components": [
+            {
+              "internalType": "address",
+              "name": "eventAddress",
+              "type": "address"
+            },
+            {
+              "internalType": "address",
+              "name": "organizer",
+              "type": "address"
+            },
+            {
+              "internalType": "string",
+              "name": "name",
+              "type": "string"
+            },
+            {
+              "internalType": "string",
+              "name": "symbol",
+              "type": "string"
+            },
+            {
+              "components": [
+                {
+                  "internalType": "string",
+                  "name": "description",
+                  "type": "string"
+                },
+                {
+                  "internalType": "string",
+                  "name": "venue",
+                  "type": "string"
+                },
+                {
+                  "internalType": "string",
+                  "name": "imageURI",
+                  "type": "string"
+                },
+                {
+                  "internalType": "uint256",
+                  "name": "eventDate",
+                  "type": "uint256"
+                }
+              ],
+              "internalType": "struct EventDetails",
+              "name": "details",
+              "type": "tuple"
+            },
+            {
+              "internalType": "enum Event.Stages",
+              "name": "stage",
+              "type": "uint8"
+            },
+            {
+              "internalType": "uint256",
+              "name": "price",
+              "type": "uint256"
+            },
+            {
+              "internalType": "uint256",
+              "name": "numTickets",
+              "type": "uint256"
+            },
+            {
+              "internalType": "uint256",
+              "name": "numTicketsLeft",
+              "type": "uint256"
+            },
+            {
+              "internalType": "uint256",
+              "name": "numTicketsUsed",
+              "type": "uint256"
+            },
+            {
+              "internalType": "uint256",
+              "name": "numCheckedIn",
+              "type": "uint256"
+            },
+            {
+              "internalType": "bool",
+              "name": "canBeResold",
+              "type": "bool"
+            },
+            {
+              "internalType": "uint256",
+              "name": "royaltyPercent",
+              "type": "uint256"
+            },
+            {
+              "internalType": "uint256",
+              "name": "platformFeeBps",
+              "type": "uint256"
+            },
+            {
+              "internalType": "uint256",
+              "name": "minResalePrice",
+              "type": "uint256"
+            },
+            {
+              "internalType": "uint256",
+              "name": "maxResalePrice",
+              "type": "uint256"
+            },
+            {
+              "internalType": "uint256",
+              "name": "resaleCount",
+              "type": "uint256"
+            },
+            {
+              "internalType": "uint256",
+              "name": "resaleVolume",
+              "type": "uint256"
+            },
+            {
+              "internalType": "uint256",
+              "name": "resaleRoyalties",
+              "type": "uint256"
+            },
+            {
+              "internalType": "uint256",
+              "name": "createdAtBlock",
+              "type": "uint256"
+            }
+          ],
+          "internalType": "struct EventReader.EventInfo",
+          "name": "info",
+          "type": "tuple"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "contract Event",
+          "name": "e",
+          "type": "address"
+        },
+        {
+          "internalType": "uint256",
+          "name": "offset",
+          "type": "uint256"
+        },
+        {
+          "internalType": "uint256",
+          "name": "limit",
+          "type": "uint256"
+        }
+      ],
+      "name": "getResales",
+      "outputs": [
+        {
+          "components": [
+            {
+              "internalType": "uint256",
+              "name": "ticketID",
+              "type": "uint256"
+            },
+            {
+              "internalType": "address",
+              "name": "seller",
+              "type": "address"
+            },
+            {
+              "internalType": "address",
+              "name": "buyer",
+              "type": "address"
+            },
+            {
+              "internalType": "uint256",
+              "name": "price",
+              "type": "uint256"
+            },
+            {
+              "internalType": "uint256",
+              "name": "time",
+              "type": "uint256"
+            }
+          ],
+          "internalType": "struct EventReader.ResaleView[]",
+          "name": "page",
+          "type": "tuple[]"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "contract Event",
+          "name": "e",
+          "type": "address"
+        }
+      ],
+      "name": "getScanners",
+      "outputs": [
+        {
+          "internalType": "address[]",
+          "name": "list",
+          "type": "address[]"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "contract Event",
+          "name": "e",
+          "type": "address"
+        },
+        {
+          "internalType": "uint256",
+          "name": "offset",
+          "type": "uint256"
+        },
+        {
+          "internalType": "uint256",
+          "name": "limit",
+          "type": "uint256"
+        }
+      ],
+      "name": "getTickets",
+      "outputs": [
+        {
+          "components": [
+            {
+              "internalType": "uint256",
+              "name": "ticketID",
+              "type": "uint256"
+            },
+            {
+              "internalType": "address",
+              "name": "holder",
+              "type": "address"
+            },
+            {
+              "internalType": "enum Event.TicketStatus",
+              "name": "status",
+              "type": "uint8"
+            },
+            {
+              "internalType": "uint256",
+              "name": "resalePrice",
+              "type": "uint256"
+            },
+            {
+              "internalType": "address",
+              "name": "registeredBuyer",
+              "type": "address"
+            },
+            {
+              "internalType": "address",
+              "name": "approvedBuyer",
+              "type": "address"
+            },
+            {
+              "internalType": "address",
+              "name": "scanner",
+              "type": "address"
+            },
+            {
+              "internalType": "uint256",
+              "name": "usedAt",
+              "type": "uint256"
+            }
+          ],
+          "internalType": "struct EventReader.TicketView[]",
+          "name": "page",
+          "type": "tuple[]"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    }
+  ]
+}

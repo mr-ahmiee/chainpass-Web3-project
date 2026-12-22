@@ -41,6 +41,14 @@ contract EventReader {
         uint usedAt;
     }
 
+    struct ResaleView {
+        uint ticketID;
+        address seller;
+        address buyer;
+        uint price;
+        uint time;
+    }
+
     /// @notice What one account can do and withdraw at one event
     struct AccountView {
         uint ticketCount;
@@ -77,7 +85,7 @@ contract EventReader {
         info.platformFeeBps = e.platformFeeBps();
         info.minResalePrice = e.minResalePrice();
         info.maxResalePrice = e.maxResalePrice();
-        info.resaleCount = e.resaleCount();
+        info.resaleCount = e.numResales();
         info.resaleVolume = e.resaleVolume();
         info.resaleRoyalties = e.resaleRoyalties();
         info.createdAtBlock = e.createdAtBlock();
@@ -100,6 +108,27 @@ contract EventReader {
                 t.registeredBuyer = e.registeredBuyers(t.ticketID);
                 t.approvedBuyer = e.getApproved(t.ticketID);
             }
+        }
+    }
+
+    /// @notice Completed resales from `offset`, oldest first, at most `limit` of them
+    function getResales(Event e, uint offset, uint limit) external view returns (ResaleView[] memory page) {
+        uint total = e.numResales();
+        if (offset >= total) return page;
+        uint count = total - offset < limit ? total - offset : limit;
+        page = new ResaleView[](count);
+        for (uint i = 0; i < count; i++) {
+            ResaleView memory r = page[i];
+            (r.seller, r.ticketID, r.time, r.buyer, r.price) = e.resales(offset + i);
+        }
+    }
+
+    /// @notice Current gate staff of an event. Removed staff are returned as the zero address.
+    function getScanners(Event e) external view returns (address[] memory list) {
+        list = e.getScanners();
+        bytes32 role = e.SCANNER_ROLE();
+        for (uint i = 0; i < list.length; i++) {
+            if (!e.hasRole(role, list[i])) list[i] = address(0);
         }
     }
 

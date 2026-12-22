@@ -12,3 +12,5 @@ artifacts
 .vercel
 coverage
 coverage.json
+
+e2e/output
