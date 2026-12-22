@@ -104,8 +104,7 @@ export default function Layout({ children }) {
             </HStack>
           </Flex>
           <Text mt={8} pt={6} borderTop="1px solid" borderColor="navy.700" fontSize="xs">
-            Student project by Ahmed Hassan and Abdul Sami. Test network only, not security audited. Built on{" "}
-            <Link href="https://github.com/mgysel/nft-ticketing" isExternal textDecoration="underline">mgysel/nft-ticketing</Link> (MIT License).
+            © {new Date().getFullYear()} Ahmed Hassan and Abdul Sami. ChainPass is a student project on a test network and has not been security audited.
           </Text>
         </Container>
       </Box>
