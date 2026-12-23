@@ -8,6 +8,7 @@ import { Address, Card, EmptyState, Loading, Notice, Pill, Price, Ready, Row, Ti
 import { ADDRESSES, CHAIN } from "../config";
 import { useChainPass } from "../context/ChainPass";
 import { useLive } from "../context/useEvent";
+import { wallet } from "../lib/wallet";
 import { useListings } from "../context/useListings";
 import { api } from "../lib/api";
 import { useTickets } from "../context/useTickets";
@@ -31,7 +32,7 @@ function InWallet({ ticket }) {
     setMessage(null);
     try {
       await getSigner(); // switches to the right network first
-      const added = await window.ethereum.request({ method: "wallet_watchAsset", params: { type: "ERC721", options: { address: ADDRESSES.tickets, tokenId: String(ticket.id) } } });
+      const added = await wallet().request({ method: "wallet_watchAsset", params: { type: "ERC721", options: { address: ADDRESSES.tickets, tokenId: String(ticket.id) } } });
       setMessage(added === false ? ["warning", "The wallet did not add it. You can import it by hand with the details below."]
         : ["info", "Your wallet accepted the request. The picture can take a while to appear there."]);
     } catch (error) {

@@ -220,7 +220,13 @@ On Vercel's free plan, a commit is only published if its author is the owner of 
 
 ### On a phone
 
-Open the site in the phone's browser, press **Connect wallet**, then **Open in MetaMask**. The site opens inside the MetaMask app. A new wallet needs a little test ETH for network fees:
+1. Open the site in Chrome or Safari and press **Connect wallet**, then **Connect with MetaMask**.
+2. The MetaMask app opens. Approve the request. It lists Ethereum Mainnet next to Sepolia because MetaMask always adds it; ChainPass uses only Sepolia.
+3. Go back to the browser. The page is connected. For each payment, MetaMask opens again and you return the same way.
+
+MetaMask waits one minute for an answer to a payment. **Open the site inside MetaMask** is the second way: it opens the whole site inside the MetaMask app.
+
+A new wallet needs a little test ETH for network fees:
 
 ```sh
 npm run fund -- 0xWalletAddress
@@ -308,6 +314,8 @@ Copy `.env.example` to `.env`, or let the commands above create it. Never share 
 | "Admin sign-in is not set up" | `npm run admin:password`, then restart the server |
 | MetaMask shows a nonce error after a restart | MetaMask > settings > clear activity data for that account |
 | "Not enough test ETH" | Local: use one of the printed accounts. Sepolia: `npm run fund -- 0x...` or a faucet |
+| "MetaMask is still waiting for an answer" | Open MetaMask and answer the request. If nothing is there, close the app completely, also from the recent apps, open it and connect again |
+| The phone does not return to the browser by itself | Switch back to the browser yourself. The page updates |
 | The NFT is not visible in MetaMask | Import it by hand: [guide](METAMASK_DISPLAY_GUIDE.md) |
 | The camera does not open | Phones allow it only on https. **Use a photo instead** always works |
 | Forgotten admin password | Set a new one with `npm run admin:password`. Online, also run `npm run hosting:push` and publish again |

@@ -13,7 +13,7 @@ The second customer can be a second account in the MetaMask app on phone 1, or a
 
 ## MetaMask on a phone
 
-A normal phone browser has no wallet. Open the site in Chrome and press **Connect wallet**, then **Open in MetaMask**. The same page opens inside the MetaMask app, where you can connect. Approve the switch to Sepolia when asked.
+Open the site in Chrome and press **Connect wallet**, then **Connect with MetaMask**. The MetaMask app opens only for the approval; then go back to Chrome. If that does not work on a phone, use **Open the site inside MetaMask**, which opens the page inside the MetaMask app.
 
 To act as the second customer, change the account in MetaMask, then choose **Use another account** in ChainPass's wallet menu.
 
@@ -41,4 +41,4 @@ In the local test with three phone-sized browsers, each step took between 1 and 
 - The admin's phone is signed in. The session lasts 8 hours.
 - The camera is allowed for the gate page. **Use a photo instead** is the backup.
 
-**Not tested yet:** real phones and the real MetaMask app. Do a full rehearsal before the presentation.
+**Not tested yet:** real phones and the real MetaMask app. Connecting from the browser was tested with a stand-in for the app. Do a full rehearsal before the presentation.

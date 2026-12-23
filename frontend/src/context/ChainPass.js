@@ -3,6 +3,7 @@ import { ethers } from "ethers";
 import { Link, useToast } from "@chakra-ui/react";
 import { CHAIN, CHAIN_ID, IS_DEPLOYED, explorerTx } from "../config";
 import { api } from "../lib/api";
+import { connectApp, disconnectApp, loadApp, onPhone, reopenApp, restoreApp, usesApp, wallet, wasConnectedToApp } from "../lib/wallet";
 import { errorMessage, isUserRejection, loadEvents, readProvider, tokenContract } from "../lib/chain";
 
 const Context = createContext(null);
@@ -10,7 +11,6 @@ export const useChainPass = () => useContext(Context);
 
 // Often enough for three phones to follow each other
 const REFRESH_MS = 8000;
-const wallet = () => window.ethereum;
 
 // The public endpoint can be a block behind the wallet. The transaction is already
 // confirmed here, so a failure to catch up must not look like a failed transaction.
@@ -36,6 +36,8 @@ export function ChainPassProvider({ children }) {
   const [walletHelp, setWalletHelp] = useState(false);
   // Some wallet apps add themselves to the page a moment after it loads
   const [walletFound, setWalletFound] = useState(Boolean(wallet()));
+  const [viaApp, setViaApp] = useState(false);
+  const asking = useRef(false);
   const latestLoad = useRef(0);
 
   // --- Wallet -------------------------------------------------------------
@@ -44,21 +46,23 @@ export function ChainPassProvider({ children }) {
     if (walletFound) return undefined;
     const onFound = () => setWalletFound(Boolean(wallet()));
     window.addEventListener("ethereum#initialized", onFound, { once: true });
+    if (wasConnectedToApp()) restoreApp().then(() => { setViaApp(true); onFound(); }, () => {});
     return () => window.removeEventListener("ethereum#initialized", onFound);
   }, [walletFound]);
 
   useEffect(() => {
-    if (!walletFound) return undefined;
+    const connected = wallet();
+    if (!walletFound || !connected) return undefined;
     const onAccounts = ([next]) => setAccount(next ? ethers.utils.getAddress(next) : null);
     const onChain = (id) => setWalletChainId(Number(id));
     // Restores a connection the user already approved, without a popup
-    wallet().request({ method: "eth_accounts" }).then(onAccounts).catch(() => {});
-    wallet().request({ method: "eth_chainId" }).then(onChain).catch(() => {});
-    wallet().on?.("accountsChanged", onAccounts);
-    wallet().on?.("chainChanged", onChain);
+    connected.request({ method: "eth_accounts" }).then(onAccounts).catch(() => {});
+    connected.request({ method: "eth_chainId" }).then(onChain).catch(() => {});
+    connected.on?.("accountsChanged", onAccounts);
+    connected.on?.("chainChanged", onChain);
     return () => {
-      wallet().removeListener?.("accountsChanged", onAccounts);
-      wallet().removeListener?.("chainChanged", onChain);
+      connected.removeListener?.("accountsChanged", onAccounts);
+      connected.removeListener?.("chainChanged", onChain);
     };
   }, [walletFound]);
 
@@ -99,27 +103,51 @@ export function ChainPassProvider({ children }) {
   );
 
   const connect = useCallback(
-    async ({ chooseAccount = false } = {}) => {
-      if (!wallet()) {
+    async ({ chooseAccount = false, withApp = false } = {}) => {
+      if (!wallet() && !withApp) {
         setWalletHelp(true);
+        // Ready by the time the button is pressed, because phones only open another app right after a tap
+        if (onPhone()) loadApp().catch(() => {});
         return;
       }
+      // A second request while MetaMask still shows the first one is refused by MetaMask
+      if (asking.current) return;
+      asking.current = true;
       setConnecting(true);
       try {
+        if (withApp || usesApp()) {
+          const [selected] = await connectApp({ again: chooseAccount });
+          setViaApp(true);
+          setWalletFound(true);
+          setWalletHelp(false);
+          setAccount(ethers.utils.getAddress(selected));
+          await switchNetwork();
+          return;
+        }
         if (chooseAccount) {
           await wallet().request({ method: "wallet_requestPermissions", params: [{ eth_accounts: {} }] });
         }
-        const [selected] = await wallet().request({ method: "eth_requestAccounts" });
+        // Asks only when needed. A new request fails while an older one is still open in MetaMask.
+        const known = chooseAccount ? [] : await wallet().request({ method: "eth_accounts" }).catch(() => []);
+        const [selected] = known.length ? known : await wallet().request({ method: "eth_requestAccounts" });
         setAccount(ethers.utils.getAddress(selected));
         await switchNetwork();
       } catch (error) {
         showError("Wallet not connected", error);
       } finally {
+        asking.current = false;
         setConnecting(false);
       }
     },
     [showError, switchNetwork]
   );
+
+  const disconnect = useCallback(async () => {
+    await disconnectApp();
+    setViaApp(false);
+    setWalletFound(Boolean(wallet()));
+    setAccount(null);
+  }, []);
 
   const getSigner = useCallback(async () => {
     if (!wallet()) throw new Error("No wallet found. Install MetaMask in this browser.");
@@ -214,7 +242,7 @@ export function ChainPassProvider({ children }) {
     [refresh, showError, toast]
   );
   /** A transaction from the connected wallet */
-  const transact = useCallback((label, send, options) => follow(label, "Confirm in your wallet.", async () => send(await getSigner()), options), [follow, getSigner]);
+  const transact = useCallback((label, send, options) => follow(label, usesApp() ? "Confirm in the MetaMask app, then come back to this page." : "Confirm in your wallet.", async () => send(await getSigner()), options), [follow, getSigner]);
   /** An admin action. The ChainPass server sends the transaction and answers with its hash. */
   const transactOnServer = useCallback(
     (label, path, body) =>
@@ -235,6 +263,9 @@ export function ChainPassProvider({ children }) {
       account,
       connecting,
       connect,
+      // Only for the MetaMask app. In other cases the wallet itself manages the connection.
+      disconnect: viaApp ? disconnect : null,
+      reopenApp,
       switchNetwork: () => switchNetwork().catch((error) => showError("Network not changed", error)),
       wrongNetwork: Boolean(account) && walletChainId !== null && walletChainId !== CHAIN_ID,
       getSigner,
@@ -251,7 +282,7 @@ export function ChainPassProvider({ children }) {
       refresh,
       version,
     }),
-    [account, connecting, connect, switchNetwork, walletChainId, getSigner, transact, transactOnServer, walletHelp, showError, events, loadError, serverDown, rate, balance, refresh, version]
+    [account, connecting, connect, disconnect, viaApp, switchNetwork, walletChainId, getSigner, transact, transactOnServer, walletHelp, showError, events, loadError, serverDown, rate, balance, refresh, version]
   );
 
   return <Context.Provider value={value}>{children}</Context.Provider>;

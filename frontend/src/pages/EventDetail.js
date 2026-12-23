@@ -90,7 +90,10 @@ function BuyBox({ event }) {
           </Notice>
         </Box>
       )}
-      {closed ? <Notice>{closed}</Notice> : soldOut ? <Notice>{tier.name} tickets are sold out. Choose another type.</Notice> : short ? (
+      {closed ? <Notice>{closed}</Notice> : soldOut ? <Notice>{tier.name} tickets are sold out. Choose another type.</Notice> : account && !balance ? (
+        // Until the balance is known, it is not clear which button is the right one
+        <Button w="100%" size="lg" isLoading loadingText="Checking your balance" />
+      ) : short ? (
         <Stack>
           <Text fontSize="sm">Your wallet has {formatUsdt(balance)}, which is not enough.</Text>
           <Button w="100%" size="lg" onClick={getTestMoney}>Get 1,000 test mUSDT</Button>

@@ -23,7 +23,7 @@ const NavItem = ({ to, children, ...props }) => (
 );
 
 function WalletButton() {
-  const { account, connect, connecting, balance } = useChainPass();
+  const { account, connect, disconnect, connecting, balance } = useChainPass();
   const { onCopy, hasCopied } = useClipboard(account || "");
   const getTestMoney = useGetTestMoney();
   if (!account) {
@@ -37,6 +37,7 @@ function WalletButton() {
         <MenuItem onClick={getTestMoney}>Get 1,000 test mUSDT</MenuItem>
         <MenuItem onClick={onCopy} closeOnSelect={false}>{hasCopied ? "Address copied" : "Copy address"}</MenuItem>
         <MenuItem onClick={() => connect({ chooseAccount: true })}>Use another account</MenuItem>
+        {disconnect && <MenuItem onClick={disconnect}>Disconnect</MenuItem>}
         {CHAIN.explorer && <MenuItem as="a" href={explorerAddress(account)} target="_blank" rel="noreferrer">View on Etherscan</MenuItem>}
       </MenuList>
     </Menu>

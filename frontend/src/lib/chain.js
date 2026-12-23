@@ -176,6 +176,14 @@ const FRIENDLY = {
 export function errorMessage(error) {
   if (error instanceof ApiError) return error.message;
   if (isUserRejection(error)) return "You declined the request in your wallet.";
+  // -32002: MetaMask still shows, or has lost sight of, an earlier request
+  if (error?.code === -32002 || /already pending/i.test(error?.message || "")) {
+    return "MetaMask is still waiting for an answer to your earlier request. Open MetaMask and answer it. If you see nothing there, close the MetaMask app completely (also from your recent apps), open it again and try once more.";
+  }
+  // The MetaMask app on a phone. The user may still approve after this.
+  if (/transport request timed out/i.test(error?.message || "")) {
+    return "MetaMask did not answer in time. If you approved a payment, check My Tickets before you try again.";
+  }
   const reason = revertReason(error);
   if (reason) return reason.startsWith("AccessControl") ? "This wallet is not allowed to do that." : FRIENDLY[reason] || reason;
   if (/insufficient funds/i.test(error?.message || "")) return "This wallet does not have enough test ETH for the network fee.";

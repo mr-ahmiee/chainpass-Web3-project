@@ -14,3 +14,8 @@ Bebas Neue, Playfair Display and Noto Naskh Arabic. They are drawn with
 
 The artist cut-out uses MediaPipe Selfie Segmentation by Google (Apache License
 2.0). It is copied from its npm package when the website is built.
+
+The website uses MetaMask Connect (@metamask/connect-evm and the packages it
+needs), copyright ConsenSys Software Inc., to reach the MetaMask app on phones.
+Its licence allows non-commercial use, such as this student project, or use with
+up to 10,000 monthly users. A commercial version of ChainPass must check it again.

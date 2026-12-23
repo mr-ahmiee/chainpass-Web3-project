@@ -67,6 +67,7 @@ After the event ends: Admin > **Mark completed**. Ten minutes later: **Settle an
 | --- | --- |
 | A transaction takes long | Keep talking. Open its Etherscan link. Sepolia can be slow. |
 | MetaMask shows nothing | Open the MetaMask app; the request is waiting there. |
+| "MetaMask is still waiting for an answer" | Answer it in MetaMask, or close the app completely, open it and connect again. |
 | "Not enough test ETH" | `npm run fund -- 0xAddress` on the laptop. |
 | The camera does not start | **Use a photo instead**. |
 | The NFT is not visible in MetaMask | Show it in ChainPass and on Etherscan, then import it by hand: [guide](../METAMASK_DISPLAY_GUIDE.md). |

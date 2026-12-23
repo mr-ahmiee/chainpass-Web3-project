@@ -23,9 +23,22 @@ const seconds = async (work) => {
     // --- A phone browser without a wallet is sent to the MetaMask app
     await go(plain, "/events");
     await plain.locator("header").getByRole("button", { name: "Connect wallet" }).click();
-    const link = await plain.getByRole("link", { name: "Open in MetaMask" }).getAttribute("href");
+    const link = await plain.getByRole("link", { name: "Open the site inside MetaMask" }).getAttribute("href");
     check("a phone without a wallet can open the page in MetaMask", link === "https://link.metamask.io/dapp/localhost:8090/events", link);
     await plain.screenshot({ path: OUT + "phone-metamask.png" });
+
+    check("a phone can connect without leaving its browser", await plain.getByRole("button", { name: "Connect with MetaMask" }).isVisible());
+    // MetaMask refuses a second request while the first is unanswered, also after a reload
+    const stuck = await user(b, A[9], PHONE);
+    await stuck.addInitScript(() => {
+      const ask = window.ethereum.request;
+      window.ethereum.request = (r) => r.method === "eth_requestAccounts"
+        ? Promise.reject(Object.assign(Error("Request of type 'wallet_requestPermissions' already pending"), { code: -32002 })) : ask(r);
+    });
+    await go(stuck, "/events");
+    await stuck.locator("header").getByRole("button", { name: "Connect wallet" }).click();
+    check("a stuck MetaMask request is explained", await shows(stuck.getByText("close the MetaMask app completely")));
+    await stuck.context().close();
 
     // --- All three are signed in and waiting
     await Promise.all([
