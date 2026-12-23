@@ -6,7 +6,7 @@ import MintSuccess from "../components/MintSuccess";
 import PayButton, { useGetTestMoney } from "../components/PayButton";
 import ResaleList from "../components/ResaleList";
 import { Address, Availability, Card, EmptyState, Notice, Pill, Price, RateNote, Ready, Row, StageBadge, TxLink, useTitle } from "../components/ui";
-import { ADDRESSES } from "../config";
+import { ADDRESSES, GAS, TOKEN } from "../config";
 import { useChainPass } from "../context/ChainPass";
 import { useEvent } from "../context/useEvent";
 import { useListings } from "../context/useListings";
@@ -79,7 +79,7 @@ function BuyBox({ event }) {
           <Box bg="navy.50" borderRadius="12px" px={4} py={2} fontSize="sm" as="dl">
             <Row label={`${quantity} × ${tier.name}`}>{formatUsdt(total)}</Row>
             <Row label="NFTs you receive">{quantity}</Row>
-            <Row label="Network fee">Small, in test ETH</Row>
+            <Row label="Network fee">Small, in {GAS}</Row>
           </Box>
         </Box>
       )}
@@ -96,7 +96,7 @@ function BuyBox({ event }) {
       ) : short ? (
         <Stack>
           <Text fontSize="sm">Your wallet has {formatUsdt(balance)}, which is not enough.</Text>
-          <Button w="100%" size="lg" onClick={getTestMoney}>Get 1,000 test mUSDT</Button>
+          <Button w="100%" size="lg" onClick={getTestMoney}>Get 1,000 {TOKEN.symbol}</Button>
         </Stack>
       ) : (
         <PayButton w="100%" size="lg" label={quantity === 1 ? "Buy ticket" : `Buy ${quantity} tickets`} price={total}

@@ -3,7 +3,7 @@ import {
   Box, Button, Container, Flex, HStack, IconButton, Link, Menu, MenuButton, MenuItem, MenuList, Stack, Text, useClipboard, useDisclosure,
 } from "@chakra-ui/react";
 import { NavLink, Link as RouterLink, useLocation } from "react-router-dom";
-import { CHAIN, IS_DEPLOYED, explorerAddress } from "../config";
+import { CHAIN, IS_DEPLOYED, TOKEN, explorerAddress } from "../config";
 import { useChainPass } from "../context/ChainPass";
 import { shortAddress } from "../lib/chain";
 import { formatUsdt } from "../lib/money";
@@ -34,11 +34,11 @@ function WalletButton() {
       <MenuButton as={Button} size="sm" variant="outline" fontFamily="mono">{shortAddress(account)}</MenuButton>
       <MenuList zIndex={20}>
         {balance && <Text px={3} py={2} fontSize="sm" fontWeight={700}>{formatUsdt(balance)}</Text>}
-        <MenuItem onClick={getTestMoney}>Get 1,000 test mUSDT</MenuItem>
+        <MenuItem onClick={getTestMoney}>Get 1,000 {TOKEN.symbol}</MenuItem>
         <MenuItem onClick={onCopy} closeOnSelect={false}>{hasCopied ? "Address copied" : "Copy address"}</MenuItem>
         <MenuItem onClick={() => connect({ chooseAccount: true })}>Use another account</MenuItem>
         {disconnect && <MenuItem onClick={disconnect}>Disconnect</MenuItem>}
-        {CHAIN.explorer && <MenuItem as="a" href={explorerAddress(account)} target="_blank" rel="noreferrer">View on Etherscan</MenuItem>}
+        {CHAIN.explorer && <MenuItem as="a" href={explorerAddress(account)} target="_blank" rel="noreferrer">View on {CHAIN.explorerName}</MenuItem>}
       </MenuList>
     </Menu>
   );
@@ -62,7 +62,9 @@ export default function Layout({ children }) {
     <Flex direction="column" minH="100vh">
       <Link href="#main" position="absolute" left="-999px" _focus={{ left: 4, top: 2, zIndex: 30, bg: "white", p: 2 }}>Skip to content</Link>
       <Box bg="navy.900" color="navy.100" textAlign="center" fontSize="xs" fontWeight={600} py={1.5} px={4}>
-        {CHAIN.name} test network. Payments use Mock USDT, test money with no real value.
+        {CHAIN.testnet
+          ? `${CHAIN.name} test network. Payments use ${TOKEN.name}, test money with no real value.`
+          : `Live on ${CHAIN.name}. Tickets are paid in ${TOKEN.name} (${TOKEN.symbol}), which has no cash value. Network fees are real ETH.`}
       </Box>
       <Box as="header" bg="white" borderBottom="1px solid" borderColor="navy.100" position="sticky" top={0} zIndex={10}>
         <Flex maxW="1160px" mx="auto" px={{ base: 4, md: 8 }} h="64px" align="center" justify="space-between">
@@ -105,7 +107,7 @@ export default function Layout({ children }) {
             </HStack>
           </Flex>
           <Text mt={8} pt={6} borderTop="1px solid" borderColor="navy.700" fontSize="xs">
-            © {new Date().getFullYear()} Ahmed Hassan and Abdul Sami. ChainPass is a student project on a test network and has not been security audited.
+            © {new Date().getFullYear()} Ahmed Hassan and Abdul Sami. ChainPass is a student project{CHAIN.testnet && " on a test network"} and has not been security audited.
           </Text>
         </Container>
       </Box>

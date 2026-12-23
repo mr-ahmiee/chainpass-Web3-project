@@ -61,7 +61,21 @@ function openSqlite(file) {
   };
 }
 
-function openPostgres(url) {
+async function createDatabase(home, name) {
+  const { Client } = require("pg");
+  const client = new Client({ connectionString: home, connectionTimeoutMillis: 10000 });
+  await client.connect();
+  try {
+    await client.query(`CREATE DATABASE "${name.replace(/[^a-z0-9_]/g, "")}"`);
+  } catch (error) {
+    // Another copy of the server created it at the same moment
+    if (!["42P04", "23505"].includes(error.code)) throw error;
+  } finally {
+    await client.end();
+  }
+}
+
+function openPostgres(url, home) {
   const { Pool, types } = require("pg");
   // Every number stored here is below 2^53
   const getTypeParser = (oid, format) => (oid === 20 ? Number : types.getTypeParser(oid, format));
@@ -71,7 +85,12 @@ function openPostgres(url) {
 
   let ready = null;
   const prepare = async () => {
-    const client = await pool.connect();
+    const client = await pool.connect().catch(async (error) => {
+      // 3D000: the server has no database with this name yet
+      if (error.code !== "3D000" || !home) throw error;
+      await createDatabase(home, new URL(url).pathname.slice(1));
+      return pool.connect();
+    });
     try {
       // Several server copies can start at once; the lock lets one of them create the tables
       await client.query(`BEGIN; SELECT pg_advisory_xact_lock(7236401);
@@ -97,9 +116,12 @@ function openPostgres(url) {
   };
 }
 
-/** @param {string} address A file path for SQLite, or a postgres:// address */
-function openDatabase(address) {
-  const db = /^postgres(ql)?:\/\//.test(address) ? openPostgres(address) : openSqlite(address);
+/**
+ * @param {string} address A file path for SQLite, or a postgres:// address
+ * @param {string} [home] A database that exists on the same PostgreSQL server, used to create a missing one
+ */
+function openDatabase(address, home) {
+  const db = /^postgres(ql)?:\/\//.test(address) ? openPostgres(address, home) : openSqlite(address);
   return {
     all: (sql, ...args) => db.all(sql, args),
     get: async (sql, ...args) => (await db.all(sql, args))[0],

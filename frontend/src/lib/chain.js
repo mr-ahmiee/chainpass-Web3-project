@@ -1,7 +1,8 @@
 import { ethers } from "ethers";
 import TicketsAbi from "../contracts/ChainPassTickets.json";
-import TokenAbi from "../contracts/MockUSDT.json";
-import { ADDRESSES, CHAIN, CHAIN_ID } from "../config";
+import CreditAbi from "../contracts/ChainPassCredit.json";
+import MockAbi from "../contracts/MockUSDT.json";
+import { ADDRESSES, CHAIN, CHAIN_ID, GAS, TOKEN } from "../config";
 import { ApiError, api } from "./api";
 
 export const STATE = { DRAFT: 0, ACTIVE: 1, COMPLETED: 2, CANCELLED: 3, DISPUTED: 4, SETTLED: 5 };
@@ -16,7 +17,10 @@ const PAGE_SIZE = 50;
 export const readProvider = new ethers.providers.StaticJsonRpcProvider(CHAIN.rpcUrl, { chainId: CHAIN_ID, name: CHAIN.name });
 
 export const ticketsContract = (signer) => new ethers.Contract(ADDRESSES.tickets, TicketsAbi.abi, signer || readProvider);
-export const tokenContract = (signer) => new ethers.Contract(ADDRESSES.token, TokenAbi.abi, signer || readProvider);
+const isCredit = TOKEN.contract === "ChainPassCredit";
+export const tokenContract = (signer) => new ethers.Contract(ADDRESSES.token, (isCredit ? CreditAbi : MockAbi).abi, signer || readProvider);
+/** Gets 1,000 of the currency for free */
+export const claimTokens = (signer, account) => (isCredit ? tokenContract(signer).claim() : tokenContract(signer).mint(account, ethers.utils.parseUnits("1000", TOKEN.decimals)));
 
 export const sameAddress = (a, b) => Boolean(a && b) && a.toLowerCase() === b.toLowerCase();
 export const isZero = (address) => sameAddress(address, ethers.constants.AddressZero);
@@ -168,7 +172,7 @@ export function isUserRejection(error) {
 }
 
 const FRIENDLY = {
-  "ERC20: transfer amount exceeds balance": "This wallet does not have enough mUSDT.",
+  "ERC20: transfer amount exceeds balance": `This wallet does not have enough ${TOKEN.symbol}.`,
   "ERC20: insufficient allowance": "The payment was not approved. Try again.",
   "ERC721: invalid token ID": "This ticket was already refunded.",
 };
@@ -186,7 +190,7 @@ export function errorMessage(error) {
   }
   const reason = revertReason(error);
   if (reason) return reason.startsWith("AccessControl") ? "This wallet is not allowed to do that." : FRIENDLY[reason] || reason;
-  if (/insufficient funds/i.test(error?.message || "")) return "This wallet does not have enough test ETH for the network fee.";
+  if (/insufficient funds/i.test(error?.message || "")) return `This wallet does not have enough ${GAS} for the network fee.`;
   if (error?.code === "NETWORK_ERROR" || error?.code === "SERVER_ERROR" || error?.code === "TIMEOUT") {
     return `Could not reach ${CHAIN.name}. Check your connection and try again.`;
   }

@@ -2,7 +2,7 @@
 // Read-only. It signs in nowhere and sends no transaction.
 const { ethers } = require("ethers");
 const { setting } = require("./settings");
-const deployment = require("../frontend/src/contracts/deployments.json")[11155111];
+const { chainId, deployment, gas, network, provider, wallet } = require("./online");
 const { abi } = require("../frontend/src/contracts/ChainPassTickets.json");
 
 const site = (process.argv[2] || setting("PUBLIC_URL") || "").replace(/\/$/, "");
@@ -26,25 +26,29 @@ const api = async (path, status = 200) => {
 
 (async () => {
   if (!/^https:\/\//.test(site)) throw new Error("Add the address of the site: npm run check:online -- https://your-site.vercel.app");
-  if (!deployment) throw new Error("The contracts are not deployed on Sepolia yet: npm run deploy:sepolia");
-  const provider = new ethers.providers.StaticJsonRpcProvider(setting("SEPOLIA_RPC_URL") || "https://ethereum-sepolia-rpc.publicnode.com", 11155111);
+  if (!deployment) throw new Error(`The contracts are not deployed on ${network.name} yet.`);
   const contract = new ethers.Contract(deployment.tickets, abi, provider);
   let events = [];
   await check("website opens over https", async () => { const r = await fetch(site); expect(r.ok && (await r.text()).includes("ChainPass"), `answer ${r.status}`); });
   await check("security headers are set", async () => { const h = (await fetch(site)).headers; expect(h.get("content-security-policy") && h.get("strict-transport-security"), "a header is missing"); });
-  await check("server uses the Sepolia contract", async () => { const s = await api("/status"); expect(s.contract === deployment.tickets && s.chainId === 11155111, `it uses ${s.contract} on chain ${s.chainId}`); return s.contract; });
-  await check("contract exists on Sepolia", async () => expect((await provider.getCode(deployment.tickets)).length > 2, "there is no code at this address"));
+  await check(`server uses the ${network.name} contract`, async () => { const s = await api("/status"); expect(s.contract === deployment.tickets && s.chainId === chainId, `it uses ${s.contract} on chain ${s.chainId}`); return s.contract; });
+  await check(`contract exists on ${network.name}`, async () => expect((await provider.getCode(deployment.tickets)).length > 2, "there is no code at this address"));
   await check("database answers", async () => { events = (await api("/events")).events; return `${events.length} described events`; });
   await check("sales history can be read", async () => expect((await api("/activity")).complete, "it is still catching up; run this again"));
   await check("admin page is closed without a password", async () => { await api("/admin", 401); await api("/admin/audit", 401); });
-  await check("server wallet has its roles and test ETH", async () => {
-    expect(setting("OPERATOR_PRIVATE_KEY"), "OPERATOR_PRIVATE_KEY is not in .env on this computer");
-    const { address } = new ethers.Wallet(setting("OPERATOR_PRIVATE_KEY"));
+  await check("tickets are paid in the right currency", async () => {
+    const token = new ethers.Contract(await contract.token(), ["function name() view returns (string)", "function symbol() view returns (string)", "function decimals() view returns (uint8)", "function totalSupply() view returns (uint256)"], provider);
+    expect(token.address === deployment.token, `the contract uses ${token.address}`);
+    const [name, symbol, decimals, supply] = await Promise.all([token.name(), token.symbol(), token.decimals(), token.totalSupply()]);
+    return `${name} (${symbol}), supply ${ethers.utils.commify(ethers.utils.formatUnits(supply, decimals))}, ${token.address}`;
+  });
+  await check(`server wallet has its roles and ${gas}`, async () => {
+    const { address } = wallet("operator");
     const roles = await Promise.all([contract.EVENT_MANAGER_ROLE(), contract.SETTLER_ROLE()]);
     expect((await Promise.all(roles.map((role) => contract.hasRole(role, address)))).every(Boolean), "a role is missing");
     const balance = Number(ethers.utils.formatEther(await provider.getBalance(address)));
-    expect(balance > 0.002, `only ${balance} test ETH left`);
-    return `${balance.toFixed(4)} test ETH`;
+    expect(balance > network.lowEth, `only ${balance} ${gas} left`);
+    return `${balance.toFixed(6)} ${gas}`;
   });
   await check("a sold ticket has public metadata and a picture", async () => {
     // The newest sold ticket that was not refunded

@@ -126,7 +126,7 @@ const EVENT_ACTIONS = {
 const APPROVAL_TIME = 300;
 
 function createHandler(config, overrides = {}) {
-  const db = overrides.db || openDatabase(config.database);
+  const db = overrides.db || openDatabase(config.database, config.databaseHome);
   const chain = overrides.chain || createChain(config);
   const sessions = createSessions(db, config.secureCookies);
   const gate = createGate({ db, chain, config });

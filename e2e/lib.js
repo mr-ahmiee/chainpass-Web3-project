@@ -2,6 +2,9 @@
 const { chromium } = require("playwright-core"),
   fs = require("fs"),
   { execFileSync } = require("child_process");
+// run.js sets these. The local tests use Mock USDT, the hosted ones a private chain that says it is Base, with CPC.
+const CHAIN_ID = Number(process.env.E2E_CHAIN || 31337),
+  SYMBOL = CHAIN_ID === 8453 ? "CPC" : "mUSDT";
 const RPC = "http://127.0.0.1:8546",
   BASE = "http://localhost:8090",
   OUT = __dirname + "/output/";
@@ -124,6 +127,8 @@ const camBrowser = (f) =>
     ],
   });
 module.exports = {
+  CHAIN_ID,
+  SYMBOL,
   chromium,
   rpc,
   check,

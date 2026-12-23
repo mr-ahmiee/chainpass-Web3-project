@@ -1,15 +1,10 @@
 import deployments from "./contracts/deployments.json";
+import CHAINS from "./networks.json";
 
 // Public settings only. Everything here ends up in the browser.
-const CHAINS = {
-  31337: { name: "Hardhat Local", rpcUrl: "http://127.0.0.1:8545", explorer: null },
-  11155111: { name: "Sepolia", rpcUrl: "https://ethereum-sepolia-rpc.publicnode.com", explorer: "https://sepolia.etherscan.io" },
-};
-
+// Everything about a network, shared with the server and the scripts, is in networks.json.
 export const CHAIN_ID = Number(process.env.REACT_APP_CHAIN_ID || 31337);
-if (!CHAINS[CHAIN_ID]) {
-  throw new Error(`Unsupported REACT_APP_CHAIN_ID: ${CHAIN_ID}. Only test networks are supported.`);
-}
+if (!CHAINS[CHAIN_ID]) throw new Error(`Unsupported REACT_APP_CHAIN_ID: ${CHAIN_ID}.`);
 
 const deployment = deployments[CHAIN_ID] || {};
 
@@ -31,7 +26,16 @@ export const ADDRESSES = {
 const HIDDEN_EVENTS = new Set(deployment.hiddenEvents || []);
 export const isHidden = (eventId) => HIDDEN_EVENTS.has(eventId);
 
-export const TOKEN = { symbol: "mUSDT", decimals: 6 };
+const TOKENS = {
+  // Test money that stands in for USDT, so an approximate price in rupees makes sense
+  MockUSDT: { name: "Mock USDT", symbol: "mUSDT", inDollars: true },
+  // ChainPass's own currency. It has no cash value, so no price in rupees is shown.
+  ChainPassCredit: { name: "ChainPass Credit", symbol: "CPC", inDollars: false },
+};
+export const TOKEN = { ...TOKENS[CHAIN.token], contract: CHAIN.token, decimals: 6 };
+
+/** What network fees are paid with */
+export const GAS = CHAIN.testnet ? "test ETH" : "ETH";
 
 export const IS_DEPLOYED = Boolean(ADDRESSES.tickets && ADDRESSES.token);
 

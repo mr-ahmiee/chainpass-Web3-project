@@ -4,7 +4,7 @@ require("dotenv").config();
 // Sends test ETH on the local network: npx hardhat --network localhost faucet <address>
 require("./tasks/faucet");
 
-const { SEPOLIA_RPC_URL, DEPLOYER_PRIVATE_KEY } = process.env;
+const { SEPOLIA_RPC_URL, DEPLOYER_PRIVATE_KEY, BASE_RPC_URL, BASE_DEPLOYER_PRIVATE_KEY } = process.env;
 
 /** @type import('hardhat/config').HardhatUserConfig */
 module.exports = {
@@ -22,12 +22,19 @@ module.exports = {
     },
   },
   networks: {
+    // The browser tests start a private chain that says it is Base
+    hardhat: { chainId: Number(process.env.HARDHAT_CHAIN_ID || 31337) },
     localhost: { url: process.env.LOCAL_RPC_URL || "http://127.0.0.1:8545" },
-    // Test network only. There is deliberately no mainnet entry.
     sepolia: {
       url: SEPOLIA_RPC_URL || "https://ethereum-sepolia-rpc.publicnode.com",
       chainId: 11155111,
       accounts: DEPLOYER_PRIVATE_KEY ? [DEPLOYER_PRIVATE_KEY] : [],
+    },
+    // Mainnet: transactions cost real ETH. scripts/deploy.js asks for a confirmation.
+    base: {
+      url: BASE_RPC_URL || "https://base-rpc.publicnode.com",
+      chainId: 8453,
+      accounts: BASE_DEPLOYER_PRIVATE_KEY ? [BASE_DEPLOYER_PRIVATE_KEY] : [],
     },
   },
 };

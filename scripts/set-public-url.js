@@ -1,12 +1,11 @@
 // Points tokenURI at the public address of the ChainPass server. Needs the wallet with the contract's admin role.
-//   PUBLIC_URL=https://your-server.example npx hardhat run scripts/set-public-url.js --network sepolia
+//   PUBLIC_URL=https://your-server.example npx hardhat run scripts/set-public-url.js --network sepolia (or base, which costs a little real ETH)
 const fs = require("fs");
 const path = require("path");
 
 async function main() {
   const url = (process.env.PUBLIC_URL || "").replace(/\/$/, "");
   const { chainId } = await ethers.provider.getNetwork();
-  if (![31337, 11155111].includes(chainId)) throw new Error(`Refusing to change chain ${chainId}. Only test networks are allowed.`);
   if (chainId !== 31337 && !/^https:\/\/(?!localhost|127\.)/.test(url)) throw new Error("Set PUBLIC_URL to the public https address of the server.");
   if (!url) throw new Error("Set PUBLIC_URL first.");
   const file = process.env.DEPLOYMENTS_FILE || path.join(__dirname, "../frontend/src/contracts/deployments.json");

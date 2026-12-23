@@ -134,7 +134,7 @@ function Form() {
         <Heading as="h2" size="md" mb={5}>Tickets</Heading>
         <Heading as="h3" size="sm" mb={3}>General</Heading>
         <SimpleGrid columns={{ base: 1, md: 2 }} spacing={5} mb={5}>
-          <MoneyInput label="Ticket price" isRequired error={shown.price} help="Charged in USDT" value={values.price} onChange={set("price")} />
+          <MoneyInput label="Ticket price" isRequired error={shown.price} help={`Charged in ${TOKEN.symbol}`} value={values.price} onChange={set("price")} />
           <Field label="Number of tickets" isRequired error={shown.supply}>{input("supply", { inputMode: "numeric" })}</Field>
         </SimpleGrid>
         {["vip", "platinum"].map((type) => (
@@ -145,7 +145,7 @@ function Form() {
             </Checkbox>
             {extraTypes(values).includes(type) && (
               <SimpleGrid columns={{ base: 1, md: 2 }} spacing={5} mt={3}>
-                <MoneyInput label={`${TYPE_NAMES[type]} price`} isRequired error={shown[`${type}Price`]} help="Charged in USDT" value={values[`${type}Price`]} onChange={set(`${type}Price`)} />
+                <MoneyInput label={`${TYPE_NAMES[type]} price`} isRequired error={shown[`${type}Price`]} help={`Charged in ${TOKEN.symbol}`} value={values[`${type}Price`]} onChange={set(`${type}Price`)} />
                 <Field label={`${TYPE_NAMES[type]} quantity`} isRequired error={shown[`${type}Supply`]}>{input(`${type}Supply`, { inputMode: "numeric" })}</Field>
               </SimpleGrid>
             )}
@@ -171,7 +171,7 @@ function Form() {
         </RadioGroup>
         {values.hasWallet === "no" ? <Text mt={4} fontSize="sm" color="navy.500">After the event, ChainPass pays your share in cash, by bank transfer or in crypto, and records it on your event's page.</Text> : (
           <Field mt={5} label="Payout wallet address" isRequired error={shown.payout}
-            help="Receives your USDT after the event is settled. It cannot be changed once the event is approved, so check every character.">
+            help={`Receives your ${TOKEN.symbol} after the event is settled. It cannot be changed once the event is approved, so check every character.`}>
             {input("payout", { fontFamily: "mono", placeholder: "0x", autoComplete: "off", spellCheck: false })}
           </Field>
         )}

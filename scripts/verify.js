@@ -1,51 +1,39 @@
-// Publishes the source of the deployed Sepolia contracts on Etherscan (API v2).
-//   npx hardhat run scripts/verify.js --network sepolia
-const fs = require("fs");
-const path = require("path");
+// Publishes the source code of the deployed contracts, so explorers can show it:
+//   npx hardhat run scripts/verify.js --network sepolia      (or base)
+// Uses Sourcify, which is free and needs no account. Anyone can read the source afterwards.
+const NETWORKS = require("../frontend/src/networks.json");
+const API = "https://sourcify.dev/server/v2";
+const deployments = require("../frontend/src/contracts/deployments.json");
 
-const API = "https://api.etherscan.io/v2/api";
-const CONTRACTS = {
-  MockUSDT: { source: "contracts/MockUSDT.sol", key: "token" },
-  ChainPassTickets: { source: "contracts/ChainPassTickets.sol", key: "tickets" },
-  PlatformWallet: { source: "contracts/PlatformWallet.sol", key: "platform" },
-};
+async function request(path, body) {
+  const response = await fetch(`${API}${path}`, body && { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  const answer = await response.json();
+  // 404: not verified yet. 409: verified before.
+  if (!response.ok && ![404, 409].includes(response.status)) throw new Error(answer.message || `Sourcify answered ${response.status}`);
+  return { status: response.status, ...answer };
+}
 
 async function main() {
-  const apikey = process.env.ETHERSCAN_API_KEY;
-  if (!apikey) throw new Error("Set ETHERSCAN_API_KEY in .env first.");
   const { chainId } = await ethers.provider.getNetwork();
-  const file = path.join(__dirname, "..", "frontend", "src", "contracts", "deployments.json");
-  const deployment = JSON.parse(fs.readFileSync(file))[chainId];
-  if (chainId !== 11155111 || !deployment) throw new Error("No Sepolia deployment found.");
-
-  for (const [name, { source, key }] of Object.entries(CONTRACTS)) {
+  const deployment = deployments[chainId];
+  if (chainId === 31337 || !deployment) throw new Error("ChainPass is not deployed on this network.");
+  for (const [name, key] of [[NETWORKS[chainId].token, "token"], ["ChainPassTickets", "tickets"], ["PlatformWallet", "platform"]]) {
     const address = deployment[key];
-    const { interface: abi } = await ethers.getContractFactory(name);
-    const constructorArguments = abi.encodeDeploy(deployment.constructorArguments[name]).slice(2);
-    const build = await artifacts.getBuildInfo(`${source}:${name}`);
-    const guid = await call(chainId, apikey, {
-      module: "contract", action: "verifysourcecode", codeformat: "solidity-standard-json-input",
-      contractaddress: address, contractname: `${source}:${name}`,
-      compilerversion: `v${build.solcLongVersion}`, sourceCode: JSON.stringify(build.input), constructorArguements: constructorArguments,
+    if ((await request(`/contract/${chainId}/${address}`)).match) { console.log(`${name} ${address}: already verified`); continue; }
+    const source = `contracts/${name}.sol:${name}`;
+    const build = await artifacts.getBuildInfo(source);
+    const { verificationId, status } = await request(`/verify/${chainId}/${address}`, {
+      stdJsonInput: build.input, compilerVersion: build.solcLongVersion, contractIdentifier: source, creationTransactionHash: deployment.transactions[key],
     });
-    if (/already verified/i.test(guid)) { console.log(`${name}: already verified`); continue; }
-    let status;
+    if (status === 409) { console.log(`${name} ${address}: already verified`); continue; }
+    let job;
     do {
-      await new Promise((r) => setTimeout(r, 5000));
-      status = await call(chainId, apikey, { module: "contract", action: "checkverifystatus", guid });
-    } while (/pending/i.test(status));
-    console.log(`${name} ${address}: ${status}`);
+      await new Promise((resolve) => setTimeout(resolve, 3000));
+      job = await request(`/verify/${verificationId}`);
+    } while (!job.isJobCompleted);
+    if (!job.contract?.match) throw new Error(`${name}: ${job.error?.message || "the source does not match"}`);
+    console.log(`${name} ${address}: verified (${job.contract.match})`);
   }
 }
 
-async function call(chainid, apikey, params) {
-  // "constructorArguements" is how Etherscan spells this field
-  const response = await fetch(`${API}?chainid=${chainid}`, {
-    method: "POST", body: new URLSearchParams({ apikey, ...params }),
-  });
-  const body = await response.json();
-  if (body.status !== "1" && !/pending|already verified/i.test(body.result)) throw new Error(body.result);
-  return body.result;
-}
-
-main().catch((error) => { console.error(error.message); process.exit(1); });
+main().catch((error) => { console.error(error.message); process.exitCode = 1; });

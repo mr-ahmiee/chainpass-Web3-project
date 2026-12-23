@@ -274,7 +274,8 @@ No wallet can take money out of escrow. The contract pays only the organizer's f
 | `npm run check:online` | Check the online site, read-only |
 | `npm run seed:online` | Sample events on Sepolia |
 | `npm run fund -- 0x...` | A little test ETH for a wallet |
-| `npm run verify:sepolia` | Contract source on Etherscan. Needs a free API key |
+| `npm run verify:sepolia` | Publishes the contract source code through Sourcify |
+| `npm run deploy:base` | Mainnet, costs real ETH: [guide](BASE_MAINNET.md) |
 
 ## 8. Settings
 
@@ -289,7 +290,8 @@ Copy `.env.example` to `.env`, or let the commands above create it. Never share 
 | `PUBLIC_URL` | NFT names and pictures online | No |
 | `PINATA_JWT` | Optional: pictures on IPFS | Yes |
 | `SEPOLIA_RPC_URL` | Optional: your own Alchemy or Infura address | Yes |
-| `ETHERSCAN_API_KEY` | Optional: contract source on Etherscan | Yes |
+| `ONLINE_CHAIN_ID` | The online website's blockchain: 11155111 Sepolia, 8453 Base | No |
+| `BASE_DEPLOYER_PRIVATE_KEY`, `BASE_OPERATOR_PRIVATE_KEY` | Base wallets with real ETH | Yes |
 | `PLATFORM_FEE_BPS`, `RESALE_FEE_BPS` | Fees at deployment. 200 is 2% | No |
 
 ## 9. Folders

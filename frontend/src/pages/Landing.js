@@ -7,7 +7,7 @@ import Activity, { LiveDot } from "../components/Activity";
 import { DesignArt } from "../components/Art";
 import Sponsors from "../components/Sponsors";
 import { EventCard, Loading, useTitle } from "../components/ui";
-import { IS_DEPLOYED, isHidden } from "../config";
+import { CHAIN, GAS, IS_DEPLOYED, TOKEN, isHidden } from "../config";
 import { useChainPass } from "../context/ChainPass";
 import { CATEGORIES, clock } from "../lib/chain";
 import { parseUsdt } from "../lib/money";
@@ -19,22 +19,26 @@ const SAMPLES = [
 ].map((event) => ({ ...event, price: parseUsdt(event.price), startsAt: 0 }));
 
 const STEPS = [
-  ["Connect and pay once", "Pay in USDT, with the approximate PKR value beside it. Your payment goes into escrow and the ticket arrives in the same transaction."],
+  ["Connect and pay once", `Pay in ${TOKEN.name}${TOKEN.inDollars ? ", with the approximate PKR value beside it" : ""}. Your payment goes into escrow and the ticket arrives in the same transaction.`],
   ["Keep it or resell it", "Your ticket stays in your wallet. If plans change, list it within the organizer's price limits."],
   ["Show a fresh QR", "At the door, your wallet signs a QR code that works for a few minutes. There is no network fee for this."],
   ["Walk in once", "Staff scan the code, ChainPass checks the owner on the blockchain, and the ticket cannot be used for entry again."],
 ];
 
 const FAQ = [
-  ["Do I need real money?", "No. ChainPass runs on a test network with Mock USDT, which has no real value. You can get some from the wallet menu."],
-  ["What do I need to buy a ticket?", "A browser wallet such as MetaMask on the network named at the top of this page, some test USDT, and a little test ETH for the network fee."],
+  ["Do I need real money?", CHAIN.testnet
+    ? `No. ChainPass runs on a test network with ${TOKEN.name}, which has no real value. You can get some from the wallet menu.`
+    : `Only for network fees, usually a few rupees or less. They are paid in ETH on ${CHAIN.name}. Tickets are paid in ${TOKEN.name}, which has no cash value. You can get 1,000 ${TOKEN.symbol} a day for free from the wallet menu.`],
+  ["What do I need to buy a ticket?", `A wallet such as MetaMask on the network named at the top of this page, some ${TOKEN.symbol}, and a little ${GAS} for the network fee.`],
   ["When do I pay a network fee?", "When you buy a ticket, buy on resale, remove a resale listing or collect a refund. Listing a ticket, creating a QR code and being scanned at the gate are not transactions, so they have no network fee."],
   ["Who holds my money?", "The ChainPass contract. It can pay the organizer and the platform fee after a completed event, or refund ticket holders after a cancelled one. ChainPass decides which of the two applies, but cannot send the money anywhere else."],
   ["What happens if an event is cancelled?", "The current ticket holder collects the original ticket price plus the royalty and platform fee held from resales of that ticket. Any extra profit a reseller already received is not refunded, and each listing shows the refund you would get."],
   ["Can someone copy my QR code?", "A copy stops working after a few minutes, and each ticket is let in only once. Don't share a live QR code: whoever is scanned first gets in."],
   ["Does an organizer need a crypto wallet?", "No. An organizer signs in with a username and password. Without a wallet, ChainPass pays their share directly after the event."],
   ["When does the organizer get paid?", "After the event ends, ChainPass marks it completed and a waiting period for problem reports passes."],
-  ["Can I pay in rupees?", "Not yet. PKR amounts are estimates to help you compare. Prices are fixed in USDT and do not change with the exchange rate."],
+  ["Can I pay in rupees?", TOKEN.inDollars
+    ? "Not yet. PKR amounts are estimates to help you compare. Prices are fixed in USDT and do not change with the exchange rate."
+    : `No. Tickets are paid only in ${TOKEN.symbol}.`],
   ["What if the gate has no internet?", "The scanner shows Cannot verify and never shows Valid. Staff then follow the event's fallback procedure."],
 ];
 
@@ -153,7 +157,7 @@ export default function Landing() {
               Own Your Ticket. <Box as="span" color="brand.300">Verify It <Box as="span" whiteSpace="nowrap">On-Chain.</Box></Box>
             </Heading>
             <Text fontSize="lg" color="navy.100" mt={6} maxW="48ch">
-              Pay once in USDT, get your ticket as an NFT, and show a QR code at the door. Your money stays in escrow until the event has happened.
+              Pay once in {TOKEN.symbol}, get your ticket as an NFT, and show a QR code at the door. Your money stays in escrow until the event has happened.
             </Text>
             <HStack mt={8} spacing={3} flexWrap="wrap">
               <Button as={RouterLink} to="/events" size="lg" bg="brand.300" color="navy.900" _hover={{ bg: "brand.200" }}>Browse events</Button>

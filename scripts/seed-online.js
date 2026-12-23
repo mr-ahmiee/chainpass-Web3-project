@@ -1,10 +1,12 @@
-// Puts the sample events on the Sepolia website, with some test sales: npm run seed:online
+// Puts the sample events on the online website: npm run seed:online
+//   On a test network it also makes some sales. On a mainnet it makes none, so every ticket there has a real buyer.
 //   Organizer account: ORGANIZER_USERNAME and ORGANIZER_PASSWORD in .env. A random password is made the first time.
 //   Events are approved with the operator key from .env, the same wallet the admin page uses.
 //   Three throwaway wallets buy the tickets with test money. Run it again after a problem: it skips what is done.
 const crypto = require("crypto");
 const { ethers } = require("ethers");
 const { EVENTS, createClient, requestFor, signIn } = require("./sample-events");
+const { deployment, fees, gas, network, provider, wallet, chainId: online } = require("./online");
 const { saveSettings, setting } = require("./settings");
 const { abi } = require("../frontend/src/contracts/ChainPassTickets.json");
 const token20 = require("../frontend/src/contracts/MockUSDT.json").abi;
@@ -16,17 +18,14 @@ const usdt = (n) => ethers.utils.parseUnits(String(n), 6);
   const site = (process.argv[2] || setting("PUBLIC_URL") || "").replace(/\/$/, "");
   const call = createClient(site);
   const { chainId, contract } = await call("/status");
-  if (chainId !== 11155111) throw new Error(`${site} is not a Sepolia server.`);
+  if (chainId !== online || contract !== deployment?.tickets) throw new Error(`${site} does not use the ${network.name} contract on this computer.`);
   if (!setting("ORGANIZER_PASSWORD")) saveSettings({ ORGANIZER_USERNAME: "chainpass-events", ORGANIZER_PASSWORD: crypto.randomBytes(9).toString("base64url") });
   await signIn(call, { username: setting("ORGANIZER_USERNAME"), password: setting("ORGANIZER_PASSWORD") });
 
-  const provider = new ethers.providers.StaticJsonRpcProvider(setting("SEPOLIA_RPC_URL") || "https://ethereum-sepolia-rpc.publicnode.com", chainId);
-  const [deployer, operator] = ["DEPLOYER_PRIVATE_KEY", "OPERATOR_PRIVATE_KEY"].map((name) => new ethers.Wallet(setting(name), provider));
+  const [deployer, operator] = [wallet("deployer"), wallet("operator")];
   const buyers = [0, 1, 2].map(() => ethers.Wallet.createRandom().connect(provider));
   const tickets = new ethers.Contract(contract, abi, provider);
   const token = new ethers.Contract(await tickets.token(), token20, provider);
-  const tip = ethers.utils.parseUnits("0.05", 9);
-  const fees = async () => ({ maxPriorityFeePerGas: tip, maxFeePerGas: (await provider.getBlock("latest")).baseFeePerGas.mul(2).add(tip) });
   let sent = 0, spent = ethers.constants.Zero;
   const send = async (transaction) => {
     const receipt = await (await transaction).wait();
@@ -55,7 +54,7 @@ const usdt = (n) => ethers.utils.parseUnits(String(n), 6);
   }
 
   // --- Sales
-  const waiting = live.filter((e) => e.sold === 0);
+  const waiting = network.testnet ? live.filter((e) => e.sold === 0) : [];
   if (waiting.length) {
     for (const buyer of buyers) await send(deployer.sendTransaction({ to: buyer.address, value: ethers.utils.parseEther("0.0015"), ...(await fees()) }));
     // Each buyer works through its own list, one transaction at a time
@@ -70,5 +69,5 @@ const usdt = (n) => ethers.utils.parseUnits(String(n), 6);
     }));
   }
   for (const { id, name } of live) { const e = await tickets.getEvent(id); console.log(`${name}: ${e.sold} of ${e.supply} sold`); }
-  console.log(`${sent} transactions, ${ethers.utils.formatEther(spent)} test ETH in network fees`);
+  console.log(`${sent} transactions, ${ethers.utils.formatEther(spent)} ${gas} in network fees`);
 })().catch((error) => { console.error(`STOPPED: ${error.reason || error.message}`.slice(0, 500)); process.exitCode = 1; });

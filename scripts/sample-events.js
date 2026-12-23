@@ -1,5 +1,5 @@
 // Sample events for the website. None of them is a real event, and no artist, university, venue or company is involved.
-// Prices are General, VIP and Platinum in test USDT. bought: tickets the seed scripts buy, as [type, quantity].
+// Prices are General, VIP and Platinum, in the currency of the network. bought: tickets the seed scripts buy, as [type, quantity].
 const DAY = 86400;
 const EVENTS = [
   { name: "HAVI Live Concert", category: "Concert", artist: "HAVI", venue: "City Auditorium", city: "Wah Cantt", theme: "pulse", days: 14, prices: [1, 2, 4], supply: [60, 15, 5], bought: [[0, 10], [0, 10], [1, 6], [2, 2]],
@@ -23,7 +23,7 @@ const EVENTS = [
   { name: "Startup and AI Summit", category: "Business", artist: "Founders and engineers", venue: "Convention Hall", city: "Karachi", theme: "sunrise", days: 40, prices: [2, 5], supply: [90, 15], bought: [[0, 6], [1, 2]],
     about: "Short talks, a pitch contest and open tables where students meet founders." },
 ];
-const NOTE = "This is a sample event for a student project on a test network. It is not a real event, and the people and places named are not involved.";
+const NOTE = "This is a sample event for a student project. It is not a real event, and the people and places named are not involved.";
 
 /** The request an organizer would send from the website, without a wallet. now and the result's times are in seconds. */
 function requestFor({ days, prices, supply, bought, about, ...details }, now) {

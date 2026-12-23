@@ -1,17 +1,20 @@
 // Browser tests on a private local chain: node e2e/run.js
-// HOSTED=1 runs them against a stand-in for Vercel with PostgreSQL (e2e/hosted.js).
+// HOSTED=1 runs them against a stand-in for Vercel with PostgreSQL (e2e/hosted.js), on a private chain that says it is Base.
 // Needs Google Chrome and ffmpeg (for the simulated camera). Uses ports 8546, 8090 and 8091.
 const { spawn, execSync } = require("child_process");
 const fs = require("fs");
 const path = require("path");
 const { hashPassword } = require("../server/auth");
-const { ADMIN } = require("./lib");
+process.env.E2E_CHAIN = process.env.HOSTED === "1" ? "8453" : "31337";
+const { ADMIN, CHAIN_ID } = require("./lib");
 
 const ROOT = path.join(__dirname, "..");
 const OUTPUT = path.join(__dirname, "output");
 const BUILD = path.join(OUTPUT, "build");
 const DEPLOYMENTS = path.join(OUTPUT, "deployments.json");
 const RPC = "http://127.0.0.1:8546";
+// Account #0 of every Hardhat chain. Published in its documentation and worthless elsewhere.
+const OPERATOR = "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80";
 const children = [];
 
 const start = (args, env = {}) =>
@@ -59,19 +62,19 @@ async function waitFor(url, options) {
     if (!(keep && name === "build")) fs.rmSync(path.join(OUTPUT, name), { recursive: true, force: true });
   }
 
-  start(["node_modules/hardhat/internal/cli/bootstrap.js", "node", "--port", "8546"]);
+  start(["node_modules/hardhat/internal/cli/bootstrap.js", "node", "--port", "8546"], { HARDHAT_CHAIN_ID: String(CHAIN_ID) });
   await waitFor(RPC, chainId);
   run("npx hardhat run scripts/deploy.js --network localhost", {
-    env: { LOCAL_RPC_URL: RPC, DEPLOYMENTS_FILE: DEPLOYMENTS, PLATFORM_FEE_BPS: "500", RESALE_FEE_BPS: "200", LOCAL_PUBLIC_URL: "http://localhost:8090" },
+    env: { LOCAL_RPC_URL: RPC, DEPLOYMENTS_FILE: DEPLOYMENTS, PLATFORM_FEE_BPS: "500", RESALE_FEE_BPS: "200", LOCAL_PUBLIC_URL: "http://localhost:8090", PUBLIC_URL: "http://localhost:8090", BASE_OPERATOR_PRIVATE_KEY: OPERATOR, CONFIRM_MAINNET: "yes" },
   });
-  const { tickets, token, platform } = JSON.parse(fs.readFileSync(DEPLOYMENTS))[31337];
+  const { tickets, token, platform } = JSON.parse(fs.readFileSync(DEPLOYMENTS))[CHAIN_ID];
   const build = {
     cwd: path.join(ROOT, "frontend"),
     stdio: ["ignore", "ignore", "inherit"],
     env: {
       CI: "true",
       BUILD_PATH: BUILD,
-      REACT_APP_CHAIN_ID: "31337",
+      REACT_APP_CHAIN_ID: String(CHAIN_ID),
       REACT_APP_RPC_URL: RPC,
       REACT_APP_TICKETS: tickets,
       REACT_APP_TOKEN: token,
@@ -85,7 +88,9 @@ async function waitFor(url, options) {
   // The server reaches the blockchain through a proxy, so a test can cut only that connection
   start(["e2e/proxy.js", "8091", RPC]);
   start([process.env.HOSTED === "1" ? "e2e/hosted.js" : "server/index.js"], {
-    CHAIN_ID: "31337",
+    CHAIN_ID: String(CHAIN_ID),
+    PUBLIC_URL: "http://localhost:8090",
+    BASE_OPERATOR_PRIVATE_KEY: OPERATOR,
     PORT: "8090",
     RPC_URL: "http://127.0.0.1:8091",
     DEPLOYMENTS_FILE: DEPLOYMENTS,

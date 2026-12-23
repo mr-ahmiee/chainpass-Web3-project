@@ -4,7 +4,7 @@
 
 **Event tickets you own. Resell them within fair limits. Walk in with a live QR code.**
 
-[**Open the website**](https://chainpass-tickets.vercel.app) · [Complete guide](docs/COMPLETE_GUIDE.md) · [Contracts on Sepolia](docs/SEPOLIA_DEPLOYMENT.md)
+[**Open the website**](https://chainpass-tickets.vercel.app) · [Complete guide](docs/COMPLETE_GUIDE.md) · [Contracts on Sepolia](docs/SEPOLIA_DEPLOYMENT.md) · [Moving to Base mainnet](docs/BASE_MAINNET.md)
 
 ![Solidity](https://img.shields.io/badge/Solidity-0.8.17-363636) ![React](https://img.shields.io/badge/React-18-149eca) ![Node.js](https://img.shields.io/badge/Node.js-24%2B-339933) ![Network](https://img.shields.io/badge/Network-Sepolia%20testnet-6b5bd2)
 

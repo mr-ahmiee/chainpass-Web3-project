@@ -5,7 +5,7 @@ import {
 } from "@chakra-ui/react";
 import { ADDRESSES, TOKEN } from "../config";
 import { useChainPass } from "../context/ChainPass";
-import { ticketsContract, tokenContract } from "../lib/chain";
+import { claimTokens, ticketsContract, tokenContract } from "../lib/chain";
 import { formatAmount, formatUsdt, parseUsdt } from "../lib/money";
 import { permitDomain, signPermit } from "../lib/sign";
 import { Field } from "./ui";
@@ -13,7 +13,7 @@ import { Field } from "./ui";
 export function useGetTestMoney() {
   const { account, transact } = useChainPass();
   return useCallback(
-    () => transact("Get test mUSDT", (signer) => tokenContract(signer).mint(account, parseUsdt("1000"))),
+    () => transact(`Get ${TOKEN.symbol}`, (signer) => claimTokens(signer, account)),
     [account, transact]
   );
 }
@@ -30,7 +30,7 @@ function ApprovalDialog({ price, onApprove, onClose }) {
         <ModalCloseButton />
         <ModalBody>
           <Text mb={4}>
-            This version of USDT cannot approve and pay in one step. Your wallet will ask you to confirm twice: once to set a limit, then to pay.
+            {TOKEN.name} on this network cannot approve and pay in one step. Your wallet will ask you to confirm twice: once to set a limit, then to pay.
           </Text>
           <Field label="Spending limit" error={!valid && `Enter at least ${formatUsdt(price)}.`}
             help="A higher limit lets you buy again with one confirmation. Set only what you plan to spend.">

@@ -6,7 +6,7 @@ import { DesignArt } from "../components/Art";
 import AdminOnly from "../components/AdminSignIn";
 import PlatformWallet from "../components/PlatformWallet";
 import { Address, Card, Confirm, DataTable, EmptyState, EventCard, Field, Notice, Page, Price, Ready, Row, Stat, TxLink } from "../components/ui";
-import { CHAIN, isHidden } from "../config";
+import { CHAIN, GAS, isHidden } from "../config";
 import { useChainPass } from "../context/ChainPass";
 import { useLive } from "../context/useEvent";
 import { useSession } from "../context/useSession";
@@ -115,9 +115,9 @@ function ServerWallet({ operator }) {
   const balance = Number(operator.balance);
   return (
     <Stack spacing={3}>
-      {balance < 0.002 && <Notice status="warning">The server wallet is almost out of test ETH. Send it some {CHAIN.name} test ETH, or admin actions will fail.</Notice>}
+      {balance < CHAIN.lowEth && <Notice status="warning">The server wallet is almost out of {GAS}. Send it some {GAS} on {CHAIN.name}, or admin actions will fail.</Notice>}
       {!(operator.isManager && operator.isSettler) && <Notice status="warning">The server wallet is missing a role in the contract, so some actions will be refused.</Notice>}
-      <Text fontSize="sm" color="navy.500">Admin actions are sent by the server wallet <Address value={operator.address} />, which has {balance.toFixed(4)} test ETH for network fees.</Text>
+      <Text fontSize="sm" color="navy.500">Admin actions are sent by the server wallet <Address value={operator.address} />, which has {balance.toFixed(CHAIN.testnet ? 4 : 6)} {GAS} for network fees.</Text>
     </Stack>
   );
 }

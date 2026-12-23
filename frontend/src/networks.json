@@ -1,0 +1,19 @@
+{
+  "31337": {
+    "name": "Hardhat Local", "testnet": true, "token": "MockUSDT",
+    "rpcUrl": "http://127.0.0.1:8545", "historyUrl": null, "explorer": null,
+    "tipGwei": "0.05", "lowEth": 0.002, "logOverlap": 12
+  },
+  "11155111": {
+    "name": "Sepolia", "testnet": true, "token": "MockUSDT",
+    "rpcUrl": "https://ethereum-sepolia-rpc.publicnode.com", "historyUrl": "https://eth-sepolia-testnet.api.pocket.network",
+    "explorer": "https://sepolia.etherscan.io", "explorerName": "Etherscan",
+    "tipGwei": "0.05", "lowEth": 0.002, "logOverlap": 12
+  },
+  "8453": {
+    "name": "Base", "testnet": false, "token": "ChainPassCredit",
+    "rpcUrl": "https://base-rpc.publicnode.com", "historyUrl": "https://base.api.pocket.network",
+    "explorer": "https://basescan.org", "explorerName": "BaseScan",
+    "tipGwei": "0.001", "lowEth": 0.00005, "logOverlap": 90
+  }
+}

@@ -6,17 +6,18 @@ require("dotenv").config({ path: path.join(__dirname, "..", ".env") });
 
 const { abi } = require("../frontend/src/contracts/ChainPassTickets.json");
 const { abi: platformAbi } = require("../frontend/src/contracts/PlatformWallet.json");
-const NETWORKS = {
-  31337: { name: "Hardhat Local", rpcUrl: "http://127.0.0.1:8545" },
-  // The first one forgets logs after a few days. The second keeps them and is only asked for sales history.
-  11155111: { name: "Sepolia", rpcUrl: "https://ethereum-sepolia-rpc.publicnode.com", historyUrl: "https://eth-sepolia-testnet.api.pocket.network" },
-};
+const NETWORKS = require("../frontend/src/networks.json");
 // Account #0 of every local Hardhat chain. This key is printed in Hardhat's documentation and is worthless elsewhere.
 const LOCAL_OPERATOR = "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80";
 
+// Mainnet has wallets of its own, so a key that was only made for tests never holds real money
+const PREFIX = { 11155111: "", 8453: "BASE_" };
+const keyName = (chainId, who) => `${PREFIX[chainId]}${who}_PRIVATE_KEY`;
+const rpcName = (chainId) => `${{ 11155111: "SEPOLIA", 8453: "BASE" }[chainId]}_RPC_URL`;
+
 function loadConfig(env = process.env) {
   const chainId = Number(env.CHAIN_ID || 31337);
-  if (!NETWORKS[chainId]) throw new Error(`Unsupported CHAIN_ID ${chainId}. Only test networks are supported.`);
+  if (!NETWORKS[chainId]) throw new Error(`Unsupported CHAIN_ID ${chainId}.`);
   const isLocal = chainId === 31337;
   const deployments = env.DEPLOYMENTS_FILE ? JSON.parse(fs.readFileSync(env.DEPLOYMENTS_FILE)) : require("../frontend/src/contracts/deployments.json");
   const deployment = deployments[chainId];
@@ -35,8 +36,11 @@ function loadConfig(env = process.env) {
     chainId,
     isLocal,
     network: NETWORKS[chainId].name,
-    rpcUrl: env.RPC_URL || (isLocal ? null : env.SEPOLIA_RPC_URL) || NETWORKS[chainId].rpcUrl,
-    historyUrl: NETWORKS[chainId].historyUrl || null,
+    rpcUrl: env.RPC_URL || (isLocal ? null : env[rpcName(chainId)]) || NETWORKS[chainId].rpcUrl,
+    // Asked for sales history when the first endpoint has forgotten it
+    historyUrl: env.RPC_URL ? null : NETWORKS[chainId].historyUrl,
+    tipGwei: NETWORKS[chainId].tipGwei,
+    logOverlap: NETWORKS[chainId].logOverlap,
     contract: deployment.tickets,
     token: deployment.token,
     // Receives platform fees, and ticket money for organizers without a wallet
@@ -51,7 +55,10 @@ function loadConfig(env = process.env) {
     // Vercel replaces x-real-ip with the visitor's real address. Elsewhere anyone could fake that header.
     trustProxy: hosted,
     // On your computer: one file per deployment, so data never mixes between contracts
-    database: databaseUrl || env.DATABASE || path.join(__dirname, "data", `${chainId}-${deployment.tickets.slice(2, 10).toLowerCase()}.sqlite`),
+    database: (databaseUrl && databaseFor(databaseUrl, chainId, deployment.tickets)) ||
+      env.DATABASE || path.join(__dirname, "data", `${chainId}-${deployment.tickets.slice(2, 10).toLowerCase()}.sqlite`),
+    // Where a missing PostgreSQL database is created from
+    databaseHome: databaseUrl || null,
     artFolder: env.ART_DIR || (hosted ? path.join(os.tmpdir(), "chainpass-art") : path.join(__dirname, "data", "art")),
     pinataJwt: env.PINATA_JWT || null,
     website: env.WEBSITE_DIR || path.join(__dirname, "..", "frontend", "build"),
@@ -59,9 +66,17 @@ function loadConfig(env = process.env) {
     admin: env.ADMIN_EMAIL && env.ADMIN_PASSWORD_HASH ? { email: env.ADMIN_EMAIL.trim().toLowerCase(), passwordHash: env.ADMIN_PASSWORD_HASH } : null,
     // Sends the admin's transactions. Never leaves the server.
     // The local chain only knows its own account, also when .env holds the Sepolia key.
-    operatorKey: isLocal ? LOCAL_OPERATOR : env.OPERATOR_PRIVATE_KEY || null,
+    operatorKey: isLocal ? LOCAL_OPERATOR : env[keyName(chainId, "OPERATOR")] || null,
     maxAttempts: Number(env.MAX_ATTEMPTS || 100),
   };
 }
 
-module.exports = { loadConfig };
+/** Mainnet gets a database of its own on the same PostgreSQL server, named after the contract. Test networks keep the given one. */
+function databaseFor(address, chainId, tickets) {
+  if (NETWORKS[chainId].testnet) return address;
+  const url = new URL(address);
+  url.pathname = `/chainpass_${chainId}_${tickets.slice(2, 10).toLowerCase()}`;
+  return url.toString();
+}
+
+module.exports = { loadConfig, databaseFor, keyName, rpcName };

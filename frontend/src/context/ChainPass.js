@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { ethers } from "ethers";
 import { Link, useToast } from "@chakra-ui/react";
-import { CHAIN, CHAIN_ID, IS_DEPLOYED, explorerTx } from "../config";
+import { CHAIN, CHAIN_ID, IS_DEPLOYED, TOKEN, explorerTx } from "../config";
 import { api } from "../lib/api";
 import { connectApp, disconnectApp, loadApp, onPhone, reopenApp, restoreApp, usesApp, wallet, wasConnectedToApp } from "../lib/wallet";
 import { errorMessage, isUserRejection, loadEvents, readProvider, tokenContract } from "../lib/chain";
@@ -79,7 +79,7 @@ export function ChainPassProvider({ children }) {
             chainId: CHAIN.hexId,
             chainName: CHAIN.name,
             rpcUrls: [CHAIN.rpcUrl],
-            nativeCurrency: { name: "Test Ether", symbol: "ETH", decimals: 18 },
+            nativeCurrency: { name: CHAIN.testnet ? "Test Ether" : "Ether", symbol: "ETH", decimals: 18 },
             blockExplorerUrls: CHAIN.explorer ? [CHAIN.explorer] : undefined,
           },
         ],
@@ -155,11 +155,11 @@ export function ChainPassProvider({ children }) {
     const id = Number(await wallet().request({ method: "eth_chainId" }));
     if (id !== CHAIN_ID) await switchNetwork();
     const signer = new ethers.providers.Web3Provider(wallet(), "any").getSigner(account);
-    // Suggests a small tip. Wallets often propose far more than a test network needs. The user can still change it.
+    // Suggests a small tip. Wallets often propose far more than these networks need. The user can still change it.
     const send = signer.sendTransaction.bind(signer);
     signer.sendTransaction = async (tx) => {
       const { baseFeePerGas } = await readProvider.getBlock("latest").catch(() => ({}));
-      const maxPriorityFeePerGas = ethers.utils.parseUnits("0.05", 9);
+      const maxPriorityFeePerGas = ethers.utils.parseUnits(CHAIN.tipGwei, 9);
       return send(baseFeePerGas ? { ...tx, maxPriorityFeePerGas, maxFeePerGas: baseFeePerGas.mul(2).add(maxPriorityFeePerGas) } : tx);
     };
     return signer;
@@ -191,6 +191,7 @@ export function ChainPassProvider({ children }) {
 
   // The PKR rate is only a guide, so a failure just hides it
   useEffect(() => {
+    if (!TOKEN.inDollars) return undefined;
     const load = () => api.get("/rate").then(({ pkr }) => setRate(pkr), () => {});
     load();
     const timer = setInterval(load, 5 * 60 * 1000);
@@ -207,7 +208,7 @@ export function ChainPassProvider({ children }) {
       const link = (hash) =>
         explorerTx(hash) && (
           <Link href={explorerTx(hash)} isExternal textDecoration="underline">
-            View on Etherscan
+            View on {CHAIN.explorerName}
           </Link>
         );
       let hash = null;

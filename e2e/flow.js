@@ -1,10 +1,10 @@
 // Full product flow in Chrome: organizer, admin, buyers, resale, gate staff, refund and settlement
 const { ethers } = require("ethers");
 const fs = require("fs");
-const { ADMIN, adminSignIn, buyTickets, chromium, rpc, check, user, go, connect, done, cam, camBrowser, errors, OUT, fails } = require("./lib");
+const { ADMIN, CHAIN_ID, SYMBOL, adminSignIn, buyTickets, chromium, rpc, check, user, go, connect, done, cam, camBrowser, errors, OUT, fails } = require("./lib");
 const PROXY = "http://127.0.0.1:8091";
 const DAY = 86400;
-const { token: TOKEN } = JSON.parse(fs.readFileSync(OUT + "deployments.json"))[31337];
+const { token: TOKEN } = JSON.parse(fs.readFileSync(OUT + "deployments.json"))[CHAIN_ID];
 const local = (seconds) => {
   const d = new Date(seconds * 1000);
   const p = (n) => String(n).padStart(2, "0");
@@ -114,7 +114,8 @@ const balance = async (a) => {
     await org.getByRole("button", { name: "Send for approval" }).click();
     check("request form shows errors when empty", await shows(org.getByText("Enter an event title.")));
     await org.getByLabel("Ticket price").fill("10");
-    check("form shows the PKR estimate", await shows(org.getByText("≈ Rs 2,800")));
+    if (CHAIN_ID === 8453) check("a currency without cash value has no PKR estimate", await shows(org.getByText("Charged in CPC")));
+    else check("form shows the PKR estimate", await shows(org.getByText("≈ Rs 2,800")));
     await request("Campus Music Night");
     await connect(org);
     await org.getByRole("button", { name: "Sign to confirm" }).click();
@@ -135,12 +136,13 @@ const balance = async (a) => {
 
     // --- Buying with a permit
     await go(alice, "/events");
-    check("event is public, in USDT", await shows(alice.getByRole("article").filter({ hasText: "10 mUSDT" })));
+    check("event is public, in USDT", await shows(alice.getByRole("article").filter({ hasText: `10 ${SYMBOL}` })));
     await go(alice, "/events/1");
     await connect(alice);
-    await alice.locator("button:visible", { hasText: "Get 1,000 test mUSDT" }).click();
-    await done(alice, "Get test mUSDT");
-    check(
+    await alice.locator("button:visible", { hasText: `Get 1,000 ${SYMBOL}` }).click();
+    await done(alice, `Get ${SYMBOL}`);
+    if (CHAIN_ID === 8453) check("page says the currency has no cash value", await shows(alice.getByText("ChainPass Credit has no cash value").locator("visible=true")));
+    else check(
       "page shows PKR, its source and time",
       await shows(alice.getByText(/PKR is an estimate at Rs 280\.00.*updated/).locator("visible=true")),
     );
@@ -153,7 +155,7 @@ const balance = async (a) => {
     await buy(alice, 1);
     check("customer buys ticket #1 in exactly one transaction", (await count(A[2])) - before === 1);
     check("customers see how many tickets are left, not the total", (await shows(alice.locator("[data-left='5']:visible").first())) && !/of 6/.test(await alice.locator("main").innerText()));
-    check("price was paid in mUSDT", (await balance(A[2])) === 990);
+    check(`price was paid in ${SYMBOL}`, (await balance(A[2])) === 990);
     check("organizer has received nothing yet", (await balance(A[1])) === 0);
     await buy(alice, 2);
     await alice.screenshot({ path: OUT + "event.png", fullPage: true });
@@ -171,8 +173,8 @@ const balance = async (a) => {
     );
     await go(zara, "/events/1");
     await connect(zara);
-    await zara.locator("button:visible", { hasText: "Get 1,000 test mUSDT" }).click();
-    await done(zara, "Get test mUSDT");
+    await zara.locator("button:visible", { hasText: `Get 1,000 ${SYMBOL}` }).click();
+    await done(zara, `Get ${SYMBOL}`);
     before = await count(A[4]);
     await zara.locator("button:visible", { hasText: "Buy ticket" }).click();
     await zara.getByLabel("Spending limit").fill("5");
@@ -198,7 +200,7 @@ const balance = async (a) => {
       await dialog.getByRole("button", { name: "List for resale" }).isDisabled(),
     );
     await dialog.getByLabel("Your price").fill("12");
-    check("seller sees earnings after fees", await shows(dialog.getByText("11.16 mUSDT")), await dialog.innerText());
+    check("seller sees earnings after fees", await shows(dialog.getByText(`11.16 ${SYMBOL}`)), await dialog.innerText());
     await alice.screenshot({ path: OUT + "sell.png" });
     before = await count(A[2]);
     await list(alice, dialog);
@@ -206,15 +208,15 @@ const balance = async (a) => {
     await go(bob, "/resale");
     await connect(bob);
     await bob.locator("header").getByRole("button", { name: /0x/i }).click();
-    await bob.getByRole("menuitem", { name: "Get 1,000 test mUSDT" }).click();
-    await done(bob, "Get test mUSDT");
+    await bob.getByRole("menuitem", { name: `Get 1,000 ${SYMBOL}` }).click();
+    await done(bob, `Get ${SYMBOL}`);
     check(
       "buyer sees the refund value before paying",
-      await shows(bob.getByText(/cancelled you get back 10\.84 mUSDT/)),
+      await shows(bob.getByText(new RegExp(`cancelled you get back 10\\.84 ${SYMBOL}`))),
     );
     await bob.screenshot({ path: OUT + "resale.png", fullPage: true });
     before = [await count(A[3]), await balance(A[2])];
-    await bob.getByRole("button", { name: "Buy for 12 mUSDT" }).click();
+    await bob.getByRole("button", { name: `Buy for 12 ${SYMBOL}` }).click();
     await done(bob, "Buy ticket #1");
     check("resale purchase takes one transaction", (await count(A[3])) - before[0] === 1);
     check("seller is paid 11.16 at once", Math.abs((await balance(A[2])) - before[1] - 11.16) < 1e-9);
@@ -243,9 +245,9 @@ const balance = async (a) => {
     await list(alice, await sell(alice, 2000001, "15"));
     await go(eve, "/events/2");
     await connect(eve);
-    await eve.locator("button:visible", { hasText: "Get 1,000 test mUSDT" }).click();
-    await done(eve, "Get test mUSDT");
-    await eve.getByRole("button", { name: "Buy for 15 mUSDT" }).click();
+    await eve.locator("button:visible", { hasText: `Get 1,000 ${SYMBOL}` }).click();
+    await done(eve, `Get ${SYMBOL}`);
+    await eve.getByRole("button", { name: `Buy for 15 ${SYMBOL}` }).click();
     await done(eve, "Buy ticket #1");
 
     // --- Gate staff
@@ -323,7 +325,7 @@ const balance = async (a) => {
     await go(eve, "/tickets");
     before = [await count(A[5]), await balance(A[5])];
     await eve.getByRole("button", { name: "Collect refund" }).click();
-    await done(eve, "Refund 11.05 mUSDT");
+    await done(eve, `Refund 11.05 ${SYMBOL}`);
     check(
       "resale buyer is refunded price plus held fees in one transaction",
       Math.abs((await balance(A[5])) - before[1] - 11.05) < 1e-9 && (await count(A[5])) - before[0] === 1,
@@ -359,11 +361,11 @@ const balance = async (a) => {
     await admin.getByRole("button", { name: "Settle and pay out" }).click();
     check(
       "settlement shows both amounts first",
-      await shows(admin.getByRole("alertdialog").getByText(/38\.6 mUSDT.*2\.24 mUSDT/)),
+      await shows(admin.getByRole("alertdialog").getByText(new RegExp(`38\\.6 ${SYMBOL}.*2\\.24 ${SYMBOL}`))),
     );
     await admin.getByRole("alertdialog").getByRole("button", { name: "Settle and pay out" }).click();
     await done(admin, "Settle and pay out");
-    check("organizer receives exactly 38.6 mUSDT", Math.abs((await balance(A[1])) - before - 38.6) < 1e-9);
+    check(`organizer receives exactly 38.6 ${SYMBOL}`, Math.abs((await balance(A[1])) - before - 38.6) < 1e-9);
     check(
       "an event cannot be settled twice",
       (await admin.getByRole("button", { name: "Settle and pay out" }).count()) === 0,
@@ -372,8 +374,8 @@ const balance = async (a) => {
     await admin.screenshot({ path: OUT + "admin-event.png", fullPage: true });
 
     await go(org, "/organizer/events/1");
-    check("organizer sees the payout", await shows(org.getByRole("main").getByText("38.6 mUSDT")));
-    check("organizer sees the resale", await shows(org.getByRole("cell", { name: "12 mUSDT" })));
+    check("organizer sees the payout", await shows(org.getByRole("main").getByText(`38.6 ${SYMBOL}`)));
+    check("organizer sees the resale", await shows(org.getByRole("cell", { name: `12 ${SYMBOL}` })));
     check(
       "organizer has no button to withdraw",
       (await org.getByRole("button", { name: /withdraw|settle|pay out/i }).count()) === 0,

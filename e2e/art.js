@@ -2,8 +2,8 @@
 const { ethers } = require("ethers");
 const fs = require("fs");
 const crypto = require("crypto");
-const { adminSignIn, buyTickets, chromium, rpc, check, user, go, connect, done, errors, OUT, BASE, fails } = require("./lib");
-const { tickets: TICKETS } = JSON.parse(fs.readFileSync(OUT + "deployments.json"))[31337];
+const { CHAIN_ID, SYMBOL, adminSignIn, buyTickets, chromium, rpc, check, user, go, connect, done, errors, OUT, BASE, fails } = require("./lib");
+const { tickets: TICKETS } = JSON.parse(fs.readFileSync(OUT + "deployments.json"))[CHAIN_ID];
 const NAME = "Artwork Gala";
 const local = (seconds) => {
   const d = new Date(seconds * 1000);
@@ -19,7 +19,7 @@ const fetchBytes = async (url) => Buffer.from(await (await fetch(url)).arrayBuff
   const b = await chromium.launch({ channel: "chrome" });
   const [org, admin, buyer, guest] = await Promise.all([user(b, A[1]), user(b, A[0]), user(b, A[6]), user(b, null)]);
   const contract = new ethers.Contract(
-    TICKETS, ["function tokenURI(uint) view returns (string)"], new ethers.providers.StaticJsonRpcProvider("http://127.0.0.1:8546", 31337));
+    TICKETS, ["function tokenURI(uint) view returns (string)"], new ethers.providers.StaticJsonRpcProvider("http://127.0.0.1:8546", CHAIN_ID));
   try {
     // --- Organizer designs the tickets
     await go(org, "/organizer/new");
@@ -105,10 +105,10 @@ const fetchBytes = async (url) => Buffer.from(await (await fetch(url)).arrayBuff
     // --- Buyer
     await go(buyer, `/events/${EVENT}`);
     await connect(buyer);
-    await buyer.locator("button:visible", { hasText: "Get 1,000 test mUSDT" }).or(buyer.locator("button:visible", { hasText: "Buy ticket" })).first().waitFor();
+    await buyer.locator("button:visible", { hasText: `Get 1,000 ${SYMBOL}` }).or(buyer.locator("button:visible", { hasText: "Buy ticket" })).first().waitFor();
     if (await buyer.locator("button:visible", { hasText: "Get 1,000" }).count()) {
       await buyer.locator("button:visible", { hasText: "Get 1,000" }).click();
-      await done(buyer, "Get test mUSDT");
+      await done(buyer, `Get ${SYMBOL}`);
     }
     const buy = async (type) => {
       await buyer.locator("label:visible", { hasText: new RegExp(`^${type}`) }).click();
@@ -136,7 +136,7 @@ const fetchBytes = async (url) => Buffer.from(await (await fetch(url)).arrayBuff
     check("before check-in the page says when the QR opens", await shows(buyer.getByText(/Your entry QR appears here when check-in opens/)));
     const shown = await buyer.locator("[data-picture=ready] img").first().getAttribute("src");
     const metadata = await (await fetch(await contract.tokenURI(vip))).json();
-    check("the ticket page shows its serial and purchase", (await shows(buyer.getByText(/^CP-\w{4}-\w{4}$/))) && (await shows(buyer.getByText("Created and sold for 25 mUSDT"))));
+    check("the ticket page shows its serial and purchase", (await shows(buyer.getByText(/^CP-\w{4}-\w{4}$/))) && (await shows(buyer.getByText(`Created and sold for 25 ${SYMBOL}`))));
     check("tokenURI leads to metadata for this ticket", metadata.name === `${NAME} - VIP Ticket #00002`, metadata.name);
     check("wallets and the website get the same picture", hash(await fetchBytes(metadata.image)) === hash(await fetchBytes(BASE + shown)));
     await buyer.getByRole("button", { name: "Add to wallet" }).click();

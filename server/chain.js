@@ -4,8 +4,6 @@ const STATE = { DRAFT: 0, ACTIVE: 1, COMPLETED: 2, CANCELLED: 3, DISPUTED: 4, SE
 const TICKETS_PER_EVENT = 1000000;
 const PAGE = 50;
 const LOG_CHUNK = 5000;
-// Public endpoints share work between nodes, and one may miss the newest logs. The last blocks are read again.
-const LOG_OVERLAP = 12;
 // After a long pause, history is caught up over several visits instead of one slow request
 const LOG_CHUNKS = 8;
 // A node this far behind may show an old owner or event state
@@ -30,7 +28,7 @@ function createChain(config) {
     try {
       return await action();
     } catch (error) {
-      if (error.code === "INSUFFICIENT_FUNDS") throw Object.assign(new Error("The platform wallet has no test ETH left for the network fee."), { refusal: true });
+      if (error.code === "INSUFFICIENT_FUNDS") throw Object.assign(new Error("The platform wallet has no ETH left for the network fee."), { refusal: true });
       if (error.errorName === "Error" && error.errorArgs) throw Object.assign(new Error(error.errorArgs[0]), { refusal: true });
       throw new ChainUnavailable(error.message);
     }
@@ -41,10 +39,10 @@ function createChain(config) {
   let wallet = { at: 0, promise: null };
   let cache = { at: 0, promise: null };
 
-  // The library's own guess is a tip of 1.5 gwei, about thirty times more than the test network needs
+  // The library's own guess is a tip of 1.5 gwei, far more than these networks need
   const fees = async () => {
     const { baseFeePerGas } = await provider.getBlock("latest");
-    const maxPriorityFeePerGas = ethers.utils.parseUnits("0.05", 9);
+    const maxPriorityFeePerGas = ethers.utils.parseUnits(config.tipGwei, 9);
     return { maxPriorityFeePerGas, maxFeePerGas: baseFeePerGas.mul(2).add(maxPriorityFeePerGas) };
   };
 
@@ -139,7 +137,8 @@ function createChain(config) {
       }
       const times = new Map();
       await Promise.all([...new Set(logs.map((l) => l.blockNumber))].map(async (n) => times.set(n, (await read(() => provider.getBlock(n))).timestamp)));
-      return { trades: logs.map((l) => ({ ...contract.interface.parseLog(l), txHash: l.transactionHash, logIndex: l.logIndex, block: l.blockNumber, at: times.get(l.blockNumber) })), next: Math.max(block, Math.min(from, latest + 1 - LOG_OVERLAP)), caughtUp: from > latest };
+      // Public endpoints share work between nodes, and one may miss the newest logs. The last blocks are read again.
+      return { trades: logs.map((l) => ({ ...contract.interface.parseLog(l), txHash: l.transactionHash, logIndex: l.logIndex, block: l.blockNumber, at: times.get(l.blockNumber) })), next: Math.max(block, Math.min(from, latest + 1 - config.logOverlap)), caughtUp: from > latest };
     },
 
     // --- The platform's own wallet, used for the admin's actions

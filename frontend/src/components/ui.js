@@ -6,7 +6,7 @@ import {
 } from "@chakra-ui/react";
 import { Link as RouterLink } from "react-router-dom";
 import { useChainPass } from "../context/ChainPass";
-import { explorerAddress, explorerTx } from "../config";
+import { TOKEN, explorerAddress, explorerTx } from "../config";
 import { STATE, TIERS, clock, formatDate, shortAddress } from "../lib/chain";
 import { formatPkr, formatUsdt } from "../lib/money";
 import { EventArt } from "./Art";
@@ -82,7 +82,7 @@ export function stateLabel(event) {
   }[event.state];
 }
 
-/** USDT amount with its approximate PKR value */
+/** Ticket price with its approximate PKR value */
 export function Price({ value, size = "md", inline = false }) {
   const { rate } = useChainPass();
   const pkr = rate && `≈ ${formatPkr(value, rate.rate)}`;
@@ -97,6 +97,7 @@ export function Price({ value, size = "md", inline = false }) {
 
 export function RateNote() {
   const { rate } = useChainPass();
+  if (!TOKEN.inDollars) return <Text fontSize="xs" color="navy.500">{TOKEN.name} has no cash value. You can get it for free.</Text>;
   if (!rate) return <Text fontSize="xs" color="navy.500">The PKR estimate is unavailable right now.</Text>;
   return (
     <Text fontSize="xs" color={rate.stale ? "orange.700" : "navy.500"} fontWeight={rate.stale ? 700 : 400}>

@@ -1,5 +1,5 @@
 // The live demo: customer, admin and organizer on three phones at the same time. Nobody reloads a page.
-const { ADMIN, chromium, rpc, check, user, go, connect, done, errors, OUT, fails } = require("./lib");
+const { ADMIN, SYMBOL, chromium, rpc, check, user, go, connect, done, errors, OUT, fails } = require("./lib");
 const { ethers } = require("ethers");
 const NAME = "Three Phones Live";
 const PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2, userAgent: "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36" };
@@ -102,10 +102,10 @@ const seconds = async (work) => {
 
     // --- Customer buys ten tickets at once
     await event.click();
-    await customer.locator("button:visible", { hasText: "Get 1,000 test mUSDT" }).or(customer.locator("button:visible", { hasText: "Buy ticket" })).first().waitFor();
+    await customer.locator("button:visible", { hasText: `Get 1,000 ${SYMBOL}` }).or(customer.locator("button:visible", { hasText: "Buy ticket" })).first().waitFor();
     if (await customer.locator("button:visible", { hasText: "Get 1,000" }).count()) {
       await customer.locator("button:visible", { hasText: "Get 1,000" }).click();
-      await done(customer, "Get test mUSDT");
+      await done(customer, `Get ${SYMBOL}`);
     }
     const more = customer.locator("button:visible[aria-label='One ticket more']");
     for (let i = 0; i < 9; i++) await more.click();
@@ -137,14 +137,14 @@ const seconds = async (work) => {
     await go(second, "/resale");
     await connect(second);
     await second.locator("header").getByRole("button", { name: /0x/i }).click();
-    await second.getByRole("menuitem", { name: "Get 1,000 test mUSDT" }).click();
-    await done(second, "Get test mUSDT");
-    await second.locator(`[data-listing='${ids[0]}']`).getByRole("button", { name: "Buy for 15 mUSDT" }).click();
+    await second.getByRole("menuitem", { name: `Get 1,000 ${SYMBOL}` }).click();
+    await done(second, `Get ${SYMBOL}`);
+    await second.locator(`[data-listing='${ids[0]}']`).getByRole("button", { name: `Buy for 15 ${SYMBOL}` }).click();
     await done(second, "Buy ticket #1");
     [ok, time] = await seconds(shows(customer.getByText("This ticket belongs to another wallet")));
     check(`the first owner's phone loses the ticket (${time})`, ok);
     await go(second, `/tickets/${ids[0]}`);
-    check("the new owner has the entry QR section and the full history", (await shows(second.getByRole("heading", { name: "Entry QR" }))) && (await shows(second.getByText("Resold for 15 mUSDT"))));
+    check("the new owner has the entry QR section and the full history", (await shows(second.getByRole("heading", { name: "Entry QR" }))) && (await shows(second.getByText(`Resold for 15 ${SYMBOL}`))));
     await second.locator("[data-picture=ready]").first().waitFor();
     await second.screenshot({ path: OUT + "phone-ticket.png", fullPage: true });
     check("the admin's audit history has the approval", await shows(admin.getByRole("cell", { name: "Approve event" })));
