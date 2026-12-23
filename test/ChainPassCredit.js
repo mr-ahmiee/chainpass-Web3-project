@@ -17,16 +17,17 @@ describe("ChainPassCredit", () => {
     expect(await token.decimals()).to.equal(6);
     expect(await token.totalSupply()).to.equal(cpc(1_000_000_000));
     expect(await token.balanceOf(token.address)).to.equal(cpc(1_000_000_000));
+    expect(await token.CLAIM_INTERVAL()).to.equal(7 * 86400);
     expect(await token.balanceOf(first.address)).to.equal(0);
   });
 
-  it("gives 1,000 CPC once a day without changing the supply", async () => {
+  it("gives 1,000 CPC once a week without changing the supply", async () => {
     const { token, first, second } = await loadFixture(deploy);
     await expect(token.claim()).to.changeTokenBalances(token, [token, first], [cpc(-1000), cpc(1000)]);
-    await expect(token.claim()).to.be.revertedWith("You can claim CPC once a day");
+    await expect(token.claim()).to.be.revertedWith("You can claim CPC once a week");
     await token.connect(second).claim();
     await time.increaseTo((await token.nextClaim(first.address)).sub(2));
-    await expect(token.claim()).to.be.revertedWith("You can claim CPC once a day");
+    await expect(token.claim()).to.be.revertedWith("You can claim CPC once a week");
     await time.increaseTo(await token.nextClaim(first.address));
     await token.claim();
     expect(await token.balanceOf(first.address)).to.equal(cpc(2000));

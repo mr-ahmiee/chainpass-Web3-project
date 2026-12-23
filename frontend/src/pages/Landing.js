@@ -28,7 +28,7 @@ const STEPS = [
 const FAQ = [
   ["Do I need real money?", CHAIN.testnet
     ? `No. ChainPass runs on a test network with ${TOKEN.name}, which has no real value. You can get some from the wallet menu.`
-    : `Only for network fees, usually a few rupees or less. They are paid in ETH on ${CHAIN.name}. Tickets are paid in ${TOKEN.name}, which has no cash value. You can get 1,000 ${TOKEN.symbol} a day for free from the wallet menu.`],
+    : `Only for network fees, usually a few rupees or less. They are paid in ETH on ${CHAIN.name}. Tickets are paid in ${TOKEN.name}, which has no cash value. You can get 1,000 ${TOKEN.symbol} a week for free from the wallet menu.`],
   ["What do I need to buy a ticket?", `A wallet such as MetaMask on the network named at the top of this page, some ${TOKEN.symbol}, and a little ${GAS} for the network fee.`],
   ["When do I pay a network fee?", "When you buy a ticket, buy on resale, remove a resale listing or collect a refund. Listing a ticket, creating a QR code and being scanned at the gate are not transactions, so they have no network fee."],
   ["Who holds my money?", "The ChainPass contract. It can pay the organizer and the platform fee after a completed event, or refund ticket holders after a cancelled one. ChainPass decides which of the two applies, but cannot send the money anywhere else."],

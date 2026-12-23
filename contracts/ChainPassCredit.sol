@@ -10,7 +10,7 @@ import "@openzeppelin/contracts/token/ERC20/extensions/ERC20Permit.sol";
 contract ChainPassCredit is ERC20, ERC20Permit {
     uint public constant SUPPLY = 1_000_000_000e6;
     uint public constant CLAIM_AMOUNT = 1000e6;
-    uint public constant CLAIM_INTERVAL = 1 days;
+    uint public constant CLAIM_INTERVAL = 7 days;
 
     /// When each account may claim again
     mapping(address => uint) public nextClaim;
@@ -23,9 +23,9 @@ contract ChainPassCredit is ERC20, ERC20Permit {
         return 6;
     }
 
-    /// @notice Gives the caller 1,000 CPC, once a day
+    /// @notice Gives the caller 1,000 CPC, once a week
     function claim() external {
-        require(block.timestamp >= nextClaim[msg.sender], "You can claim CPC once a day");
+        require(block.timestamp >= nextClaim[msg.sender], "You can claim CPC once a week");
         require(balanceOf(address(this)) >= CLAIM_AMOUNT, "All CPC has been claimed");
         nextClaim[msg.sender] = block.timestamp + CLAIM_INTERVAL;
         _transfer(address(this), msg.sender, CLAIM_AMOUNT);

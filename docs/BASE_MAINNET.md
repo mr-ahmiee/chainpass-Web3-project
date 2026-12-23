@@ -9,13 +9,13 @@ The evaluation rubric accepts only a mainnet: Ethereum, Polygon, BNB Smart Chain
 | | Sepolia | Base |
 | --- | --- | --- |
 | Currency for tickets | Mock USDT (mUSDT), unlimited test money | ChainPass Credit (CPC), fixed supply of 1,000,000,000 |
-| How a customer gets it | Free from the wallet menu | Free from the wallet menu, 1,000 a day |
+| How a customer gets it | Free from the wallet menu | Free from the wallet menu, 1,000 a week |
 | Network fees | Test ETH, free | Real ETH |
 | Prices in rupees | Shown | Not shown, because CPC has no cash value |
 | Wallets for deploying and for the server | `DEPLOYER_…`, `OPERATOR_PRIVATE_KEY` | `BASE_DEPLOYER_…`, `BASE_OPERATOR_PRIVATE_KEY` |
 | Database | The main one | A separate one, created by itself |
 
-The ticket contract is the same code on both. CPC is not sold and cannot be exchanged for money. The contracts have not been security audited.
+The ticket contract is the same code on both. CPC is not sold and cannot be exchanged for money. One claim a week, instead of one a day, slows down bots: see the stress test in the [economy model](ChainPass_Economy_Model.xlsx). Planned costs are in the [expense sheet](ChainPass_Expense_Sheet.xlsx). The contracts have not been security audited.
 
 ## Steps
 
@@ -50,7 +50,7 @@ To go back to Sepolia, set `ONLINE_CHAIN_ID=11155111` and repeat step 4.
 | The site detects the NFT | **My tickets** lists it without any input |
 | Use, and no access without it | The owner opens the ticket and makes an entry QR. Another wallet sees no QR for it, and the gate refuses an old owner's code |
 
-## Test results, 23 December 2026
+## Test results, 24 December 2026
 
 - 130 contract tests, 5 of them for CPC; 30 server tests on SQLite and on PostgreSQL
 - 155 browser checks on a private chain that says it is Base, with CPC, PostgreSQL and the deployment script; 155 on the local chain with Mock USDT
