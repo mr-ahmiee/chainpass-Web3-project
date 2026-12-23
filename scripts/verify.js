@@ -1,5 +1,5 @@
 // Publishes the source code of the deployed contracts, so explorers can show it:
-//   npx hardhat run scripts/verify.js --network sepolia      (or base)
+//   npx hardhat run scripts/verify.js --network sepolia      (or polygon)
 // Uses Sourcify, which is free and needs no account. Anyone can read the source afterwards.
 const NETWORKS = require("../frontend/src/networks.json");
 const API = "https://sourcify.dev/server/v2";

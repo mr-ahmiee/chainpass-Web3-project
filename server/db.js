@@ -89,7 +89,8 @@ function openPostgres(url, home) {
       // 3D000: the server has no database with this name yet
       if (error.code !== "3D000" || !home) throw error;
       await createDatabase(home, new URL(url).pathname.slice(1));
-      return pool.connect();
+      // A database made a moment ago can be slow to answer the first time
+      return pool.connect().catch(() => pool.connect());
     });
     try {
       // Several server copies can start at once; the lock lets one of them create the tables

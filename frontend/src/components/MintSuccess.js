@@ -32,7 +32,7 @@ export default function MintSuccess({ event, tier, ids, hash, onClose }) {
           </SimpleGrid>
           <HStack mt={7} justify="center" flexWrap="wrap">
             <Button as={RouterLink} to={many ? "/tickets" : `/tickets/${ids[0]}`} bg="brand.300" color="navy.900" _hover={{ bg: "brand.200" }}>{many ? "My tickets" : "View your ticket"}</Button>
-            {explorerTx(hash) ? <Button as="a" href={explorerTx(hash)} target="_blank" rel="noreferrer" variant="outline" color="white" borderColor="navy.400" _hover={{ bg: "navy.700" }}>See it on Etherscan</Button>
+            {explorerTx(hash) ? <Button as="a" href={explorerTx(hash)} target="_blank" rel="noreferrer" variant="outline" color="white" borderColor="navy.400" _hover={{ bg: "navy.700" }}>See it on {CHAIN.explorerName}</Button>
               : <Text fontSize="xs" color="navy.200" w="100%" wordBreak="break-all">{CHAIN.name} transaction {hash}</Text>}
           </HStack>
         </ModalBody>

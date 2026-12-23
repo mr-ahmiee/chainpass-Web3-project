@@ -1,19 +1,19 @@
 {
   "31337": {
-    "name": "Hardhat Local", "testnet": true, "token": "MockUSDT",
+    "name": "Hardhat Local", "testnet": true, "token": "MockUSDT", "coin": "ETH",
     "rpcUrl": "http://127.0.0.1:8545", "historyUrl": null, "explorer": null,
-    "tipGwei": "0.05", "lowEth": 0.002, "logOverlap": 12
+    "tipGwei": "0.05", "lowBalance": 0.002, "gift": "0.002", "logOverlap": 12
   },
   "11155111": {
-    "name": "Sepolia", "testnet": true, "token": "MockUSDT",
+    "name": "Sepolia", "testnet": true, "token": "MockUSDT", "coin": "ETH",
     "rpcUrl": "https://ethereum-sepolia-rpc.publicnode.com", "historyUrl": "https://eth-sepolia-testnet.api.pocket.network",
     "explorer": "https://sepolia.etherscan.io", "explorerName": "Etherscan",
-    "tipGwei": "0.05", "lowEth": 0.002, "logOverlap": 12
+    "tipGwei": "0.05", "lowBalance": 0.002, "gift": "0.002", "logOverlap": 12
   },
-  "8453": {
-    "name": "Base", "testnet": false, "token": "ChainPassCredit",
-    "rpcUrl": "https://base-rpc.publicnode.com", "historyUrl": "https://base.api.pocket.network",
-    "explorer": "https://basescan.org", "explorerName": "BaseScan",
-    "tipGwei": "0.001", "lowEth": 0.00005, "logOverlap": 90
+  "137": {
+    "name": "Polygon", "testnet": false, "token": "ChainPassCredit", "coin": "POL",
+    "rpcUrl": "https://polygon-bor-rpc.publicnode.com", "historyUrl": "https://poly.api.pocket.network",
+    "explorer": "https://polygonscan.com", "explorerName": "PolygonScan",
+    "tipGwei": "40", "lowBalance": 0.2, "gift": "1", "logOverlap": 90
   }
 }

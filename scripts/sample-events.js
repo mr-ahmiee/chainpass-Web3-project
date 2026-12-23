@@ -23,17 +23,23 @@ const EVENTS = [
   { name: "Startup and AI Summit", category: "Business", artist: "Founders and engineers", venue: "Convention Hall", city: "Karachi", theme: "sunrise", days: 40, prices: [2, 5], supply: [90, 15], bought: [[0, 6], [1, 2]],
     about: "Short talks, a pitch contest and open tables where students meet founders." },
 ];
+// The one event on a mainnet, priced in CPC. Check-in opens soon after it is created, so buying a ticket and entering
+// can both be shown on the same day. Resale closes when check-in opens, so this event has none.
+const MAINNET_EVENTS = [
+  { name: "ChainPass Music Festival", category: "Festival", artist: "Student bands", venue: "Hill View Park", city: "Islamabad", theme: "aurora", days: 14, checkInAfter: 20 * 60, prices: [100], supply: [10], bought: [],
+    about: "Eight bands from eight campuses on one stage, from sunset to late." },
+];
 const NOTE = "This is a sample event for a student project. It is not a real event, and the people and places named are not involved.";
 
 /** The request an organizer would send from the website, without a wallet. now and the result's times are in seconds. */
-function requestFor({ days, prices, supply, bought, about, ...details }, now) {
+function requestFor({ days, checkInAfter, prices, supply, bought, about, ...details }, now) {
   // 7:30 in the evening in Pakistan
   const startsAt = Math.floor((now + days * DAY) / DAY) * DAY + 14.5 * 3600;
   const units = (n) => String(Math.round(n * 1e6));
   return {
-    ...details, description: `${about}\n\n${NOTE}`, timeZone: "Asia/Karachi", startsAt, checkInAt: startsAt - 2 * 3600, endsAt: startsAt + 4 * 3600,
+    ...details, description: `${about}\n\n${NOTE}`, timeZone: "Asia/Karachi", startsAt, checkInAt: checkInAfter ? now + checkInAfter : startsAt - 2 * 3600, endsAt: startsAt + 4 * 3600,
     price: units(prices[0]), supply: supply[0], tiers: prices.slice(1).map((price, i) => ({ price: units(price), supply: supply[i + 1] })),
-    canBeResold: true, minResalePrice: units(prices[0] / 2), maxResalePrice: units(prices[0] * 1.5), royaltyBps: 500, payout: "",
+    canBeResold: !checkInAfter, minResalePrice: units(prices[0] / 2), maxResalePrice: units(prices[0] * 1.5), royaltyBps: 500, payout: "",
   };
 }
 
@@ -58,4 +64,4 @@ async function signIn(call, account) {
   });
 }
 
-module.exports = { EVENTS, createClient, requestFor, signIn };
+module.exports = { EVENTS, MAINNET_EVENTS, createClient, requestFor, signIn };

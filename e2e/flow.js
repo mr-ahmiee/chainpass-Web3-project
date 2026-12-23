@@ -114,7 +114,7 @@ const balance = async (a) => {
     await org.getByRole("button", { name: "Send for approval" }).click();
     check("request form shows errors when empty", await shows(org.getByText("Enter an event title.")));
     await org.getByLabel("Ticket price").fill("10");
-    if (CHAIN_ID === 8453) check("a currency without cash value has no PKR estimate", await shows(org.getByText("Charged in CPC")));
+    if (CHAIN_ID === 137) check("a currency without cash value has no PKR estimate", await shows(org.getByText("Charged in CPC")));
     else check("form shows the PKR estimate", await shows(org.getByText("≈ Rs 2,800")));
     await request("Campus Music Night");
     await connect(org);
@@ -141,7 +141,7 @@ const balance = async (a) => {
     await connect(alice);
     await alice.locator("button:visible", { hasText: `Get 1,000 ${SYMBOL}` }).click();
     await done(alice, `Get ${SYMBOL}`);
-    if (CHAIN_ID === 8453) check("page says the currency has no cash value", await shows(alice.getByText("ChainPass Credit has no cash value").locator("visible=true")));
+    if (CHAIN_ID === 137) check("page says the currency has no cash value", await shows(alice.getByText("ChainPass Credit has no cash value").locator("visible=true")));
     else check(
       "page shows PKR, its source and time",
       await shows(alice.getByText(/PKR is an estimate at Rs 280\.00.*updated/).locator("visible=true")),

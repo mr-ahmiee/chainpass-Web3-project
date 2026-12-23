@@ -47,7 +47,7 @@ const api = async (path, status = 200) => {
     const roles = await Promise.all([contract.EVENT_MANAGER_ROLE(), contract.SETTLER_ROLE()]);
     expect((await Promise.all(roles.map((role) => contract.hasRole(role, address)))).every(Boolean), "a role is missing");
     const balance = Number(ethers.utils.formatEther(await provider.getBalance(address)));
-    expect(balance > network.lowEth, `only ${balance} ${gas} left`);
+    expect(balance > network.lowBalance, `only ${balance} ${gas} left`);
     return `${balance.toFixed(6)} ${gas}`;
   });
   await check("a sold ticket has public metadata and a picture", async () => {

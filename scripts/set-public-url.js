@@ -1,5 +1,5 @@
 // Points tokenURI at the public address of the ChainPass server. Needs the wallet with the contract's admin role.
-//   PUBLIC_URL=https://your-server.example npx hardhat run scripts/set-public-url.js --network sepolia (or base, which costs a little real ETH)
+//   PUBLIC_URL=https://your-server.example npx hardhat run scripts/set-public-url.js --network sepolia (or polygon, which costs a little real POL)
 const fs = require("fs");
 const path = require("path");
 

@@ -16,7 +16,7 @@ if (problems.length) {
 }
 const values = {
   CHAIN_ID: String(chainId), REACT_APP_CHAIN_ID: String(chainId), NODEJS_HELPERS: "0",
-  ...Object.fromEntries(["ADMIN_EMAIL", "ADMIN_PASSWORD_HASH", names.operator, "PUBLIC_URL", "SEPOLIA_RPC_URL", "BASE_RPC_URL", "PINATA_JWT"].map((name) => [name, setting(name)]).filter(([, value]) => value)),
+  ...Object.fromEntries(["ADMIN_EMAIL", "ADMIN_PASSWORD_HASH", names.operator, "PUBLIC_URL", "SEPOLIA_RPC_URL", "MAINNET_RPC_URL", "PINATA_JWT"].map((name) => [name, setting(name)]).filter(([, value]) => value)),
 };
 const file = path.join(path.dirname(FILE), ".env.hosting");
 fs.writeFileSync(file, `${Object.entries(values).map(([name, value]) => `${name}=${value}`).join("\n")}\n`, { mode: 0o600 });

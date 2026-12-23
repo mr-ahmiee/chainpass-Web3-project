@@ -79,7 +79,7 @@ export function ChainPassProvider({ children }) {
             chainId: CHAIN.hexId,
             chainName: CHAIN.name,
             rpcUrls: [CHAIN.rpcUrl],
-            nativeCurrency: { name: CHAIN.testnet ? "Test Ether" : "Ether", symbol: "ETH", decimals: 18 },
+            nativeCurrency: { name: CHAIN.coin, symbol: CHAIN.coin, decimals: 18 },
             blockExplorerUrls: CHAIN.explorer ? [CHAIN.explorer] : undefined,
           },
         ],

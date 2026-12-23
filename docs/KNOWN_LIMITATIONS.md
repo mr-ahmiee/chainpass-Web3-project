@@ -3,7 +3,7 @@
 ## Safety and trust
 
 - Organizers without a wallet are paid by the admin outside the contract. They must trust ChainPass for that step.
-- No independent security audit. Test networks only. Do not use real money.
+- No independent security audit. Do not sell tickets for real money.
 - Customers trust the platform to judge events. It could approve a fake event, or mark a failed event as completed. It cannot send escrow anywhere except the organizer, the disclosed fee and ticket owners.
 - The key that approves and settles events is on the server. It cannot take money, but real money needs a multisig. See [admin security](ADMIN_SECURITY.md).
 - After a cancellation, a resale buyer gets the original price plus held fees, not the premium the seller received. The website shows the amount before purchase.

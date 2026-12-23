@@ -64,7 +64,7 @@ export default function Layout({ children }) {
       <Box bg="navy.900" color="navy.100" textAlign="center" fontSize="xs" fontWeight={600} py={1.5} px={4}>
         {CHAIN.testnet
           ? `${CHAIN.name} test network. Payments use ${TOKEN.name}, test money with no real value.`
-          : `Live on ${CHAIN.name}. Tickets are paid in ${TOKEN.name} (${TOKEN.symbol}), which has no cash value. Network fees are real ETH.`}
+          : `Live on ${CHAIN.name}. Tickets are paid in ${TOKEN.name} (${TOKEN.symbol}), which has no cash value. Network fees are paid in real ${CHAIN.coin}.`}
       </Box>
       <Box as="header" bg="white" borderBottom="1px solid" borderColor="navy.100" position="sticky" top={0} zIndex={10}>
         <Flex maxW="1160px" mx="auto" px={{ base: 4, md: 8 }} h="64px" align="center" justify="space-between">

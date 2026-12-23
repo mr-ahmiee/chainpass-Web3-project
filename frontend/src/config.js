@@ -35,7 +35,7 @@ const TOKENS = {
 export const TOKEN = { ...TOKENS[CHAIN.token], contract: CHAIN.token, decimals: 6 };
 
 /** What network fees are paid with */
-export const GAS = CHAIN.testnet ? "test ETH" : "ETH";
+export const GAS = CHAIN.testnet ? `test ${CHAIN.coin}` : CHAIN.coin;
 
 export const IS_DEPLOYED = Boolean(ADDRESSES.tickets && ADDRESSES.token);
 

@@ -1,10 +1,10 @@
-// Sends a little ETH from the deployer to customer wallets, for their network fees:
+// Sends a little of the network's coin from the deployer to customer wallets, for their network fees:
 //   npm run fund -- 0xCustomer 0xSecondCustomer
-// Uses the blockchain of the online website (ONLINE_CHAIN_ID in .env). On Base this is real money.
+// Uses the blockchain of the online website (ONLINE_CHAIN_ID in .env). On Polygon this is real money.
 const { ethers } = require("ethers");
-const { chainId, fees, gas, network, wallet } = require("./online");
+const { fees, gas, network, wallet } = require("./online");
 // Enough for about 30 purchases at the fees this project suggests
-const AMOUNT = chainId === 8453 ? "0.0001" : "0.002";
+const AMOUNT = network.gift;
 
 (async () => {
   const addresses = process.argv.slice(2).map((a) => ethers.utils.getAddress(a));

@@ -1,11 +1,11 @@
 // Puts the sample events on the online website: npm run seed:online
-//   On a test network it also makes some sales. On a mainnet it makes none, so every ticket there has a real buyer.
+//   On a test network it also makes some sales. On a mainnet it adds one event and makes no sales, so every ticket there has a real buyer.
 //   Organizer account: ORGANIZER_USERNAME and ORGANIZER_PASSWORD in .env. A random password is made the first time.
 //   Events are approved with the operator key from .env, the same wallet the admin page uses.
 //   Three throwaway wallets buy the tickets with test money. Run it again after a problem: it skips what is done.
 const crypto = require("crypto");
 const { ethers } = require("ethers");
-const { EVENTS, createClient, requestFor, signIn } = require("./sample-events");
+const { EVENTS, MAINNET_EVENTS, createClient, requestFor, signIn } = require("./sample-events");
 const { deployment, fees, gas, network, provider, wallet, chainId: online } = require("./online");
 const { saveSettings, setting } = require("./settings");
 const { abi } = require("../frontend/src/contracts/ChainPassTickets.json");
@@ -40,7 +40,7 @@ const usdt = (n) => ethers.utils.parseUnits(String(n), 6);
   const byHash = async () => new Map((await tickets.getEvents(0, 100)).map((e, i) => [e.detailsHash, { ...e, id: i + 1 }]));
   const open = (requests, name) => requests.find((r) => r.details.name === name && r.details.category && r.status !== "rejected");
   const live = [];
-  for (const event of EVENTS) {
+  for (const event of network.testnet ? EVENTS : MAINNET_EVENTS) {
     let request = open((await call("/organizer")).requests, event.name);
     if (!request) request = await call("/organizer/requests", requestFor(event, now));
     let onChain = (await byHash()).get(request.detailsHash);

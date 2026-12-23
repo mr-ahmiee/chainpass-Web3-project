@@ -11,9 +11,9 @@ const NETWORKS = require("../frontend/src/networks.json");
 const LOCAL_OPERATOR = "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80";
 
 // Mainnet has wallets of its own, so a key that was only made for tests never holds real money
-const PREFIX = { 11155111: "", 8453: "BASE_" };
+const PREFIX = { 11155111: "", 137: "MAINNET_" };
 const keyName = (chainId, who) => `${PREFIX[chainId]}${who}_PRIVATE_KEY`;
-const rpcName = (chainId) => `${{ 11155111: "SEPOLIA", 8453: "BASE" }[chainId]}_RPC_URL`;
+const rpcName = (chainId) => `${{ 11155111: "SEPOLIA", 137: "MAINNET" }[chainId]}_RPC_URL`;
 
 function loadConfig(env = process.env) {
   const chainId = Number(env.CHAIN_ID || 31337);

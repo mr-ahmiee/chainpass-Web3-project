@@ -1,4 +1,4 @@
-// Which blockchain the online website uses, and the settings that belong to it. ONLINE_CHAIN_ID in .env: 11155111 or 8453.
+// Which blockchain the online website uses, and the settings that belong to it. ONLINE_CHAIN_ID in .env: 11155111 or 137.
 const { ethers } = require("ethers");
 const { setting } = require("./settings");
 const { keyName, rpcName } = require("../server/config");
@@ -28,5 +28,5 @@ module.exports = {
     const tip = ethers.utils.parseUnits(network.tipGwei, 9);
     return { maxPriorityFeePerGas: tip, maxFeePerGas: (await provider.getBlock("latest")).baseFeePerGas.mul(2).add(tip) };
   },
-  gas: network.testnet ? "test ETH" : "ETH",
+  gas: network.testnet ? `test ${network.coin}` : network.coin,
 };

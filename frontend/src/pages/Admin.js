@@ -115,7 +115,7 @@ function ServerWallet({ operator }) {
   const balance = Number(operator.balance);
   return (
     <Stack spacing={3}>
-      {balance < CHAIN.lowEth && <Notice status="warning">The server wallet is almost out of {GAS}. Send it some {GAS} on {CHAIN.name}, or admin actions will fail.</Notice>}
+      {balance < CHAIN.lowBalance && <Notice status="warning">The server wallet is almost out of {GAS}. Send it some {GAS} on {CHAIN.name}, or admin actions will fail.</Notice>}
       {!(operator.isManager && operator.isSettler) && <Notice status="warning">The server wallet is missing a role in the contract, so some actions will be refused.</Notice>}
       <Text fontSize="sm" color="navy.500">Admin actions are sent by the server wallet <Address value={operator.address} />, which has {balance.toFixed(CHAIN.testnet ? 4 : 6)} {GAS} for network fees.</Text>
     </Stack>

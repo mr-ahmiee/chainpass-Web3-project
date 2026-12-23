@@ -28,7 +28,7 @@ function createChain(config) {
     try {
       return await action();
     } catch (error) {
-      if (error.code === "INSUFFICIENT_FUNDS") throw Object.assign(new Error("The platform wallet has no ETH left for the network fee."), { refusal: true });
+      if (error.code === "INSUFFICIENT_FUNDS") throw Object.assign(new Error("The server wallet has nothing left for the network fee."), { refusal: true });
       if (error.errorName === "Error" && error.errorArgs) throw Object.assign(new Error(error.errorArgs[0]), { refusal: true });
       throw new ChainUnavailable(error.message);
     }

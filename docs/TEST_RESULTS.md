@@ -1,6 +1,6 @@
 # ChainPass test results
 
-Run on 22 December 2026, Windows 10, Node 26, on local blockchains. Hardhat warns that it does not officially support this Node version.
+Run on 24 December 2026, Windows 10, Node 26, on local blockchains. Hardhat warns that it does not officially support this Node version.
 
 | Check | Command | Result |
 | --- | --- | --- |
@@ -9,20 +9,18 @@ Run on 22 December 2026, Windows 10, Node 26, on local blockchains. Hardhat warn
 | USDT escrow contract tests (`ChainPassTickets.js`) | `npm test` | 28 of 28 passed |
 | Ticket type, quantity and token URI tests (`TicketTiers.js`) | `npm test` | 9 of 9 passed |
 | Admin wallet contract tests (`PlatformWallet.js`) | `npm test` | 3 of 3 passed |
+| Currency contract tests (`ChainPassCredit.js`) | `npm test` | 5 of 5 passed |
 | Server tests on SQLite | `npm run test:server` | 30 of 30 passed |
 | The same tests on PostgreSQL 17 | `npm run test:server:postgres` | 30 of 30 passed |
 | Browser flow | `npm run test:browser` | 57 of 57 passed |
-| Browser artwork tests | `npm run test:browser` | 26 of 26 passed |
-| Three phone-sized browsers at once | `npm run test:browser` | 19 of 19 passed |
-| Page layout, 17 pages at 1280, 768 and 360 px | `npm run test:browser` | 51 of 51 passed |
-| All 153 browser tests against a stand-in for Vercel: two server copies and PostgreSQL | `npm run test:browser:hosted` | 153 of 153 passed |
+| Ticket artwork, three phone-sized browsers at once, and layout of 17 pages at 1280, 768 and 360 px | `npm run test:browser` | 98 of 98 passed |
+| All 155 browser tests against a stand-in for Vercel: two server copies, PostgreSQL, and a chain that says it is Polygon | `npm run test:browser:hosted` | 155 of 155 passed |
 | Website production build, warnings as errors | Part of the browser tests | Passed |
 
 The first two rows test the earlier ETH contracts, which ChainPass no longer deploys. They stay so that fixes C1 to C8 remain checked.
 
 **Not tested:** the real MetaMask app with this version, real phones and their cameras, and a real IPFS provider. The public site was tested with script-controlled wallets: see [Sepolia deployment](SEPOLIA_DEPLOYMENT.md).
 
-Artwork and metadata have their own page: [NFT visual test results](archive/NFT_VISUAL_TEST_RESULTS.md).
 
 ## Required scenarios
 
