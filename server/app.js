@@ -271,8 +271,7 @@ function createHandler(config, overrides = {}) {
     // Ticket metadata and pictures. Public, and readable by wallets and marketplaces on other sites.
     "GET /api/tickets/:id": async (req, { id }) => {
       const ticket = await mintedTicket(Number(id));
-      const published = await gallery.publish(ticket.details, ticket.tier, ticket.ticketId);
-      return ticketMetadata({ ...ticket, image: published || `${config.publicUrl}/api/tickets/${id}/image.png`, publicUrl: config.publicUrl });
+      return ticketMetadata({ ...ticket, image: await gallery.forWallets(ticket.details, ticket.tier, ticket.ticketId), publicUrl: config.publicUrl });
     },
     "GET /api/tickets/:id/image.png": async (req, { id, size }) => {
       const { details, tier, ticketId } = await mintedTicket(Number(id));
@@ -605,7 +604,9 @@ function createHandler(config, overrides = {}) {
   });
 
   async function handleApi(req, res, { pathname, searchParams }) {
-    const route = compiled.find((r) => r.method === req.method && r.pattern.test(pathname));
+    // HEAD asks for the headers of a GET answer. Node leaves the body out by itself.
+    const method = req.method === "HEAD" ? "GET" : req.method;
+    const route = compiled.find((r) => r.method === method && r.pattern.test(pathname));
     if (!route) fail(404, "Not found.");
     // Browsers cannot send JSON across sites without permission, which this server never gives
     if (req.method === "POST") check((req.headers["content-type"] || "").startsWith("application/json"), "Send JSON.", 415);

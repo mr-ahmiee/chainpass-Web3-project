@@ -492,14 +492,18 @@ test("every minted ticket has its own token URI, metadata and picture", async ()
   assert.deepEqual(all.slice(0, 3).map((m) => trait(m, "Ticket Number")), ["00001", "00002", "00003"]);
 
   const files = await Promise.all(all.map(async (m) => {
-    assert.match(m.image, /^https:\/\/chainpass\.test\/api\/tickets\/\d+\/image\.png$/);
-    return picture(new URL(m.image).pathname.replace("/api", ""));
+    // The picture itself is inside, because MetaMask can refuse a link to it
+    const ticket = new URL(m.external_url).pathname, small = await picture(`${ticket}/image.png?size=small`);
+    assert.equal(m.image, `data:image/png;base64,${small.data.toString("base64")}`);
+    return picture(`${ticket}/image.png`);
   }));
   for (const file of files) assert.deepEqual([file.status, file.type, file.info, file.origin], [200, "image/png", { type: "image/png", width: 1000, height: 1000 }, "*"]);
   assert.equal(new Set(files.map((x) => sha256(x.data))).size, 4);
   assert.equal((await picture(`/tickets/${ids[0]}/image.png?size=small`)).info.width, 500);
+  const head = await fetch(`${base()}/api/tickets/${ids[0]}/image.png`, { method: "HEAD" });
+  assert.deepEqual([head.status, head.headers.get("content-type"), (await head.arrayBuffer()).byteLength], [200, "image/png", 0]);
   // The metadata must never carry something that opens the gate
-  assert.doesNotMatch(JSON.stringify(all), /CHAINPASS2|0x[0-9a-f]{40}/i);
+  assert.doesNotMatch(JSON.stringify(all.map((m) => ({ ...m, image: null }))), /CHAINPASS2|0x[0-9a-f]{40}/i);
 });
 
 test("tickets that do not exist have no metadata or picture", async () => {
@@ -696,7 +700,7 @@ test("with an IPFS provider, metadata points to ipfs:// and each picture is uplo
     answer = 401;
     const before = uploads.length, third = await metadata(3);
     assert.equal(uploads.length - before, 1);
-    assert.equal(third.image, `https://chainpass.test/api/tickets/${id * 1e6 + 3}/image.png`);
+    assert.match(third.image, /^data:image\/png;base64,/);
     assert.doesNotMatch(JSON.stringify([first, third]), /test-token/);
   } finally {
     app.closeAllConnections(); app.close(); provider.close();

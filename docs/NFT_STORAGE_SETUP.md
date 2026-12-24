@@ -2,7 +2,7 @@
 
 | Mode | When | Where pictures live | `image` in the metadata |
 | --- | --- | --- | --- |
-| Server | No `PINATA_JWT` | On your computer: `server/data/art`. Online: drawn when needed and kept by Vercel's network | `<PUBLIC_URL>/api/tickets/<ID>/image.png` |
+| Server | No `PINATA_JWT` | On your computer: `server/data/art`. Online: drawn when needed and kept by Vercel's network | The picture itself, as `data:image/png;base64,…` |
 | IPFS | `PINATA_JWT` is set | Public IPFS through Pinata, plus a copy on the server | `ipfs://<CID>` |
 
 **Tested:** server mode, and IPFS mode against a stand-in provider. **Not tested:** a real Pinata account. That needs a team member to create one.
@@ -16,7 +16,7 @@
 5. Open `<PUBLIC_URL>/api/tickets/<ID>` for a sold ticket. `image` should start with `ipfs://`.
 6. Check the picture at `https://ipfs.io/ipfs/<CID>`. The first load can be slow.
 
-A picture is uploaded the first time its metadata is requested, once per ticket, and its address is remembered. The server tries three times. If that fails, metadata uses the server's own picture address and the upload is tried again after a minute. A refused key is not retried within a request.
+A picture is uploaded the first time its metadata is requested, once per ticket, and its address is remembered. The server tries three times. If that fails, the metadata carries the picture itself and the upload is tried again after a minute. A refused key is not retried within a request.
 
 ## Public address
 

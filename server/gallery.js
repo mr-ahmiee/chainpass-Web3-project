@@ -5,6 +5,8 @@ const FULL = 1000;
 const SMALL = 500;
 const BANNER = 1200;
 
+const inline = (png) => `data:image/png;base64,${png.toString("base64")}`;
+
 /** Draws event and ticket pictures once, then serves them from storage */
 function createGallery({ storage }) {
   const drawing = new Map();
@@ -48,9 +50,13 @@ function createGallery({ storage }) {
       const width = small ? SMALL : FULL;
       return picture(ticketKey(details, tier, ticketId, width), async () => ticketSvg({ details, tier, ticketId, poster: await posterOf(details) }), width);
     },
-    /** Public ipfs:// address of the full ticket picture, or null */
-    async publish(details, tier, ticketId) {
-      return storage.publish(ticketKey(details, tier, ticketId, FULL), () => this.ticket(details, tier, ticketId));
+    /**
+     * The picture for wallets: its ipfs:// address, or without IPFS the picture itself. MetaMask drops https picture
+     * links that its link check does not trust, and then shows only the ticket number.
+     */
+    async forWallets(details, tier, ticketId) {
+      return (await storage.publish(ticketKey(details, tier, ticketId, FULL), () => this.ticket(details, tier, ticketId)))
+        || inline((await this.ticket(details, tier, ticketId, true)).data);
     },
 
     /** All ticket types of an event that is still being written. Nothing is saved. */
@@ -58,7 +64,7 @@ function createGallery({ storage }) {
       const poster = await posterOf(details);
       return Promise.all(tiers.map(async (tier) => ({
         tier: TIERS[tier],
-        image: `data:image/png;base64,${(await render(ticketSvg({ details, tier, ticketId: null, poster }), SMALL)).toString("base64")}`,
+        image: inline(await render(ticketSvg({ details, tier, ticketId: null, poster }), SMALL)),
       })));
     },
   };

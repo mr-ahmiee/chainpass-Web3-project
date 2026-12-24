@@ -8,7 +8,7 @@ A real answer from the local server:
 {
   "name": "HAVI Live Concert - Platinum Ticket #00003",
   "description": "Official ChainPass digital ticket for HAVI Live Concert, City Auditorium, Wah Cantt. The picture is a collectible. Entry needs the live QR code from ChainPass.",
-  "image": "http://localhost:4000/api/tickets/1000003/image.png",
+  "image": "data:image/png;base64,iVBORw0KGgo…",
   "external_url": "http://localhost:4000/tickets/1000003",
   "attributes": [
     {"trait_type": "Event", "value": "HAVI Live Concert"},
@@ -25,7 +25,7 @@ A real answer from the local server:
 }
 ```
 
-With IPFS set up, `image` is an `ipfs://` address. See [storage setup](NFT_STORAGE_SETUP.md).
+`image` holds the picture itself, 500 pixels wide and shortened above. MetaMask drops picture links it does not trust, and a picture inside the answer needs no link. The full size stays at `<PUBLIC_URL>/api/tickets/<ID>/image.png`. With IPFS set up, `image` is an `ipfs://` address. See [storage setup](NFT_STORAGE_SETUP.md).
 
 - **Serial** is explained in the [artwork generator](FREE_NFT_ARTWORK_GENERATOR.md).
 - Ticket numbers count up within each event, across all types. The token ID is unique across ChainPass.
@@ -44,6 +44,6 @@ With IPFS set up, `image` is an `ipfs://` address. See [storage setup](NFT_STORA
 
 1. Open the ticket on ChainPass and copy the contract and token ID.
 2. On Sepolia Etherscan, open the contract > **Read Contract** > `tokenURI` and enter the token ID.
-3. Open the address it returns, then the `image` address.
+3. Open the address it returns, then paste the `image` value into the address bar.
 
 For wallets, see the [MetaMask guide](METAMASK_DISPLAY_GUIDE.md). For picture storage, see [storage setup](NFT_STORAGE_SETUP.md).

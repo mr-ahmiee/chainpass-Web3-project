@@ -138,7 +138,7 @@ const fetchBytes = async (url) => Buffer.from(await (await fetch(url)).arrayBuff
     const metadata = await (await fetch(await contract.tokenURI(vip))).json();
     check("the ticket page shows its serial and purchase", (await shows(buyer.getByText(/^CP-\w{4}-\w{4}$/))) && (await shows(buyer.getByText(`Created and sold for 25 ${SYMBOL}`))));
     check("tokenURI leads to metadata for this ticket", metadata.name === `${NAME} - VIP Ticket #00002`, metadata.name);
-    check("wallets and the website get the same picture", hash(await fetchBytes(metadata.image)) === hash(await fetchBytes(BASE + shown)));
+    check("wallets and the website get the same picture", hash(await fetchBytes(metadata.image)) === hash(await fetchBytes(`${BASE + shown}?size=small`)));
     await buyer.getByRole("button", { name: "Add to wallet" }).click();
     check("the ticket can be offered to the wallet", await shows(buyer.getByText("Your wallet accepted the request")));
     await buyer.screenshot({ path: OUT + "art-ticket.png", fullPage: true });
