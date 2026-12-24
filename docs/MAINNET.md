@@ -82,8 +82,9 @@ The Roman Urdu guide for the presentation is [ChainPass_Guide_Roman_Urdu.pdf](Ch
 
 After the launch, on the real Polygon network:
 
-- `npm run check:online` passed: website, contracts, database, currency, server wallet and its roles. There was no sold ticket to check yet
+- `npm run check:online` passed: website, contracts, database, currency, server wallet and its roles, and the public metadata and picture of the first sold ticket
 - The first deployment stopped after creating CPC. The free Polygon address we used (PublicNode) answers with an error while a transaction is still on its way. The website and the server would have had the same problem, so both now use dRPC, with Tenderly for old sales records. The deployment script learned to go on with contracts that exist, and nothing was paid for twice
 - 130 contract tests and 30 server tests passed again after this change
+- First customer, from the MetaMask app on a real phone: claimed 1,000 CPC ([`0x269f2a59…6343b2`](https://polygonscan.com/tx/0x269f2a59017771ba74ae6891b0006c71a2a196e0529ce14ff9d621e3c16343b2), 0.0239 POL) and bought ticket 1000001 for 100 CPC ([`0xbbe265db…61bc51`](https://polygonscan.com/tx/0xbbe265dbd91b45993d4510f63fd230b046bac6ff6d71517fd9b494055061bc51), 0.0719 POL). Polygon shows that wallet as the owner, and its balance is 900 CPC
 
-Not tested: claiming and buying on the real Polygon network, and the real MetaMask app on a phone.
+Not tested yet: showing the NFT inside the MetaMask app, and scanning an entry QR code with real phone cameras on Polygon.
