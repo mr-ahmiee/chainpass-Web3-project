@@ -27,7 +27,7 @@ export default function Activity({ limit = 6 }) {
   return (
     <SimpleGrid columns={{ base: 1, lg: 2 }} spacing={3}>
       {trades.map((t) => (
-        <Flex key={`${t.txHash}-${t.ticketId}`} data-trade={t.ticketId} justify="space-between" gap={4} bg="white" border="1px solid" borderColor="navy.100" borderRadius="12px" px={4} py={3}>
+        <Flex key={`${t.txHash}-${t.ticketId}`} data-trade={t.ticketId} justify="space-between" gap={4} bg="surface" border="1px solid" borderColor="navy.100" borderRadius="12px" px={4} py={3}>
           <Box minW={0}>
             <Text fontWeight={700} noOfLines={1}>{name(t.eventId)}, ticket #{ticketNumber(t.ticketId)}</Text>
             <Text fontSize="sm" color="navy.500">{t.seller ? "Resold to" : "Bought by"} {shortAddress(t.buyer)} for {formatUsdt(t.price)}</Text>

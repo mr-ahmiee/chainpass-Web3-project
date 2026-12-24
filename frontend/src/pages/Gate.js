@@ -53,7 +53,7 @@ function Result({ outcome, onRetry, onNext, busy }) {
   if (leaving && outcome.result === "invalid") screen.text = "No exit was saved for this ticket.";
   if (leaving && outcome.result === "unknown") screen.text = "No exit was saved. Try again before they leave.";
   return (
-    <Box data-result={outcome.result} role="alert" bg={screen.color} color="white" borderRadius="20px" p={{ base: 6, md: 10 }} textAlign="center">
+    <Box className="ink" data-result={outcome.result} role="alert" bg={screen.color} color="white" borderRadius="20px" p={{ base: 6, md: 10 }} textAlign="center">
       <Heading as="h2" fontSize={{ base: "4xl", md: "6xl" }}>{screen.title}</Heading>
       <Text fontSize="xl" fontWeight={700} mt={3}>{screen.text}</Text>
       {outcome.reason && <Text mt={3}>{outcome.reason}</Text>}
@@ -103,7 +103,7 @@ function Scanner({ session }) {
     <Box>
       <SimpleGrid columns={2} spacing={2} mb={3} p={1.5} bg="navy.100" borderRadius="14px" role="group" aria-label="Direction">
         {[["in", "Coming in"], ["out", "Going out"]].map(([key, label]) => (
-          <Button key={key} h="52px" fontSize="lg" variant={direction === key ? "solid" : "ghost"} bg={direction === key ? (key === "in" ? "green.700" : "orange.700") : "transparent"} color={direction === key ? "white" : "navy.700"}
+          <Button key={key} className={direction === key ? "ink" : undefined} h="52px" fontSize="lg" variant={direction === key ? "solid" : "ghost"} bg={direction === key ? (key === "in" ? "green.700" : "orange.700") : "transparent"} color={direction === key ? "white" : "navy.700"}
             _hover={{ opacity: 0.9 }} aria-pressed={direction === key} onClick={() => setDirection(key)}>{label}</Button>
         ))}
       </SimpleGrid>

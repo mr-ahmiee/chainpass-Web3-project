@@ -140,7 +140,7 @@ export default function ArtworkEditor({ details, theme, poster, look, cutout, al
           </Flex>
           <RadioGroup value={look} onChange={(next) => onChange({ look: next })}>
             <Text fontSize="sm" fontWeight={700} mb={2}>Image style</Text>
-            <HStack spacing={5} flexWrap="wrap">{LOOKS.map(([value, label]) => <Radio key={value} value={value} bg="white">{label}</Radio>)}</HStack>
+            <HStack spacing={5} flexWrap="wrap">{LOOKS.map(([value, label]) => <Radio key={value} value={value} bg="surface">{label}</Radio>)}</HStack>
           </RadioGroup>
           <Box>
             <Checkbox isChecked={allowed} onChange={(e) => onChange({ allowed: e.target.checked })}>I own this image or have permission to use it</Checkbox>

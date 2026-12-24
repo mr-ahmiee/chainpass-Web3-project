@@ -77,7 +77,7 @@ export function TicketArt({ ticketId, event, tier, large, ...props }) {
   // After the event the server prints that across the picture. A new address skips the copy the browser kept.
   const query = [!large && "size=small", (event?.ended || event?.state === STATE.CANCELLED) && "ended=1"].filter(Boolean).join("&");
   return (
-    <Picture src={`/api/tickets/${ticketId}/image.jpg${query && `?${query}`}`} sx={{ aspectRatio: "1" }} borderRadius="16px" bg="navy.900"
+    <Picture src={`/api/tickets/${ticketId}/image.jpg${query && `?${query}`}`} sx={{ aspectRatio: "1" }} borderRadius="16px" bg="#0a1728"
       alt={`${TIERS[tier]} ticket ${number} for ${event?.name || `event ${eventIdOf(ticketId)}`}`}
       fallback={<PlainTicket event={event} tier={tier} ticketId={ticketId} />} {...props} />
   );
@@ -85,7 +85,7 @@ export function TicketArt({ ticketId, event, tier, large, ...props }) {
 
 /** How a ticket type of this event looks, before one is bought */
 export const DesignArt = ({ event, tier, ...props }) => (
-  <Picture src={event.ref && `/api/artwork/${event.ref}/${tier}`} alt={`${TIERS[tier]} ticket design`} sx={{ aspectRatio: "1" }} borderRadius="14px" bg="navy.900"
+  <Picture src={event.ref && `/api/artwork/${event.ref}/${tier}`} alt={`${TIERS[tier]} ticket design`} sx={{ aspectRatio: "1" }} borderRadius="14px" bg="#0a1728"
     fallback={<PlainTicket event={event} tier={tier} />} {...props} />
 );
 

@@ -13,8 +13,8 @@ Run on 24 December 2026, Windows 10, Node 26, on local blockchains. Hardhat warn
 | Server tests on SQLite | `npm run test:server` | 33 of 33 passed |
 | The same tests on PostgreSQL 17 | `npm run test:server:postgres` | 33 of 33 passed |
 | Browser flow | `npm run test:browser` | 71 of 71 passed |
-| Ticket artwork, three phone-sized browsers at once, and layout of 17 pages at 1280, 768 and 360 px | `npm run test:browser` | 97 of 97 passed |
-| All 169 browser tests against a stand-in for Vercel: two server copies, PostgreSQL, and a chain that says it is Polygon | `npm run test:browser:hosted` | 169 of 169 passed |
+| Ticket artwork, three phone-sized browsers at once, and layout and readable text of 17 pages at 1280, 768 and 360 px, in light and dark mode | `npm run test:browser` | 158 of 158 passed |
+| All 229 browser tests against a stand-in for Vercel: two server copies, PostgreSQL, and a chain that says it is Polygon | `npm run test:browser:hosted` | 229 of 229 passed |
 | Website production build, warnings as errors | Part of the browser tests | Passed |
 
 The first two rows test the earlier ETH contracts, which ChainPass no longer deploys. They stay so that fixes C1 to C8 remain checked.

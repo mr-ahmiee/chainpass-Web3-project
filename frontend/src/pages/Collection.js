@@ -32,14 +32,14 @@ function Gallery() {
       <Flex gap={4} mb={8} direction={{ base: "column", sm: "row" }}>
         <FormControl maxW={{ sm: "340px" }}>
           <FormLabel>Event</FormLabel>
-          <Select bg="white" value={eventId} onChange={change(setEventId)}>
+          <Select bg="surface" value={eventId} onChange={change(setEventId)}>
             <option value="all">All events</option>
             {withTickets.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
           </Select>
         </FormControl>
         <FormControl maxW={{ sm: "200px" }}>
           <FormLabel>Ticket type</FormLabel>
-          <Select bg="white" value={tier} onChange={change(setTier)}>
+          <Select bg="surface" value={tier} onChange={change(setTier)}>
             <option value="all">All types</option>
             {TIERS.map((name, i) => <option key={name} value={i}>{name}</option>)}
           </Select>

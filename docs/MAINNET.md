@@ -102,5 +102,6 @@ After the launch, on the real Polygon network:
 
 - After the redesign and the new artwork: 30 server tests on SQLite and on PostgreSQL, and 155 browser checks on the local setup and on a stand-in for Vercel, all passed
 - After organizers got their own gate staff, guests could step out and return, and tickets ended with their event: 33 server tests on SQLite and on PostgreSQL, 168 browser checks on the local setup and 169 on the stand-in for Vercel, all passed
+- After dark mode was added: 33 server tests on SQLite, and 229 browser checks on the local setup and on the stand-in for Vercel, all passed. They now also measure the contrast of the text on every page in both modes
 
 Not tested yet: showing the picture of the NFT inside the MetaMask app, and scanning an entry QR code with real phone cameras on Polygon.

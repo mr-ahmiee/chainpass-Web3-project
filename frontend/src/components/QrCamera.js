@@ -83,7 +83,7 @@ export default function QrCamera({ onScan, autoStart = false, label = "Scan tick
   return (
     <Box>
       {state === "on" ? (
-        <Box position="relative" borderRadius="16px" overflow="hidden" bg="navy.900">
+        <Box position="relative" borderRadius="16px" overflow="hidden" bg="#0a1728">
           <Box as="video" ref={video} playsInline muted w="100%" h={{ base: "60vh", md: "420px" }} objectFit="cover" aria-label="Camera view" />
           <Box position="absolute" inset={0} m="auto" w="min(64%, 260px)" h="fit-content" sx={{ aspectRatio: "1" }} border="4px solid white" borderRadius="20px" pointerEvents="none" />
           <Text position="absolute" bottom={4} w="100%" textAlign="center" color="white" fontWeight={700}>Point at the ticket QR code</Text>

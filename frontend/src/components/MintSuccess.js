@@ -16,7 +16,7 @@ export default function MintSuccess({ event, tier, ids, hash, onClose }) {
   return (
     <Modal isOpen onClose={onClose} isCentered size={many ? "2xl" : "md"} scrollBehavior="inside">
       <ModalOverlay bg="rgba(7,13,26,.82)" backdropFilter="blur(6px)" />
-      <ModalContent mx={4} bg="navy.900" color="white" overflow="hidden" data-minted={ids.length}>
+      <ModalContent className="ink" mx={4} bg="navy.900" color="white" overflow="hidden" data-minted={ids.length}>
         <Box position="absolute" inset={0} pointerEvents="none" aria-hidden="true">
           {PIECES.map((p, i) => (
             <Box key={i} position="absolute" top={0} left={`${p.left}%`} w="9px" h={p.round ? "9px" : "14px"} borderRadius={p.round ? "full" : "2px"} bg={p.color}

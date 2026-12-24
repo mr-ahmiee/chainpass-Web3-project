@@ -33,11 +33,11 @@ export default function Events() {
         <Flex gap={4} mb={8} direction={{ base: "column", sm: "row" }}>
           <FormControl maxW={{ sm: "340px" }}>
             <FormLabel>Search</FormLabel>
-            <Input bg="white" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Event, artist or city" />
+            <Input bg="surface" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Event, artist or city" />
           </FormControl>
           <FormControl maxW={{ sm: "200px" }}>
             <FormLabel>Show</FormLabel>
-            <Select bg="white" value={show} onChange={(e) => setShow(e.target.value)}>
+            <Select bg="surface" value={show} onChange={(e) => setShow(e.target.value)}>
               <option value="sale">On sale</option>
               <option value="all">All events</option>
             </Select>
@@ -45,7 +45,7 @@ export default function Events() {
           {cities.length > 1 && (
             <FormControl maxW={{ sm: "200px" }}>
               <FormLabel>City</FormLabel>
-              <Select bg="white" value={city} onChange={(e) => setCity(e.target.value)}>
+              <Select bg="surface" value={city} onChange={(e) => setCity(e.target.value)}>
                 <option value="">All cities</option>
                 {cities.map((c) => <option key={c}>{c}</option>)}
               </Select>

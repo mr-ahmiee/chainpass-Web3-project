@@ -145,7 +145,7 @@ function Detail() {
   }
   return (
     <>
-      <Box position="relative" borderRadius="24px" overflow="hidden" mb={8} bg="navy.900" color="white" boxShadow="0 30px 60px -36px rgba(10,23,40,.9)">
+      <Box className="ink" position="relative" borderRadius="24px" overflow="hidden" mb={8} bg="navy.900" color="white" boxShadow="0 30px 60px -36px rgba(10,23,40,.9)">
         <EventArt event={event} position="absolute" inset={0} h="100%" w="100%" />
         <Box position="absolute" inset={0} bg="linear-gradient(180deg, rgba(7,16,29,.05) 20%, rgba(7,16,29,.62) 58%, rgba(7,16,29,.94) 100%)" />
         <Flex position="relative" direction="column" justify="flex-end" minH={{ base: "420px", md: "520px" }} p={{ base: 5, md: 9 }}>

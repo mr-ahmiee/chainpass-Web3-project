@@ -7,7 +7,7 @@ import Activity, { LiveDot } from "../components/Activity";
 import { DesignArt, EventArt } from "../components/Art";
 import Proof from "../components/Proof";
 import Sponsors from "../components/Sponsors";
-import { Backdrop, Countdown, EventCard, FromPrice, Loading, Pill, useTitle } from "../components/ui";
+import { Backdrop, Countdown, EventCard, FromPrice, Loading, Pill, asCards, useTitle } from "../components/ui";
 import { CHAIN, GAS, IS_DEPLOYED, TOKEN, isHidden } from "../config";
 import { useChainPass } from "../context/ChainPass";
 import { CATEGORIES, TIERS, clock } from "../lib/chain";
@@ -65,6 +65,7 @@ const Fact = ({ title, children }) => (
 );
 
 // Each step of the product, and what it writes to the blockchain
+const COST_HEAD = ["Step", "Transaction", "Who pays the fee"];
 const COSTS = [
   ["Sign up as an organizer, request an event", "No", "Nobody"],
   ["Approve, settle or cancel an event", "Yes", "ChainPass"],
@@ -107,7 +108,7 @@ function Hero() {
 /** The next event across the whole width */
 function Spotlight({ event }) {
   return (
-    <Box position="relative" borderRadius="24px" overflow="hidden" bg="navy.900" color="white" mb={6} boxShadow="0 30px 60px -36px rgba(10,23,40,.9)" data-spotlight={event.id}>
+    <Box className="ink" position="relative" borderRadius="24px" overflow="hidden" bg="navy.900" color="white" mb={6} boxShadow="0 30px 60px -36px rgba(10,23,40,.9)" data-spotlight={event.id}>
       <EventArt event={event} position="absolute" inset={0} h="100%" w="100%" />
       <Box position="absolute" inset={0} bg={{ base: "linear-gradient(180deg, rgba(7,16,29,.1), rgba(7,16,29,.93) 70%)", md: "linear-gradient(90deg, rgba(7,16,29,.94) 0%, rgba(7,16,29,.7) 42%, rgba(7,16,29,.05) 85%)" }} />
       <Flex position="relative" direction="column" justify="flex-end" align="flex-start" minH={{ base: "460px", md: "440px" }} p={{ base: 5, md: 10 }} maxW="640px">
@@ -132,7 +133,7 @@ function TicketWall() {
   const designs = (events || []).filter((e) => e.onSale && e.ref && !isHidden(e.id)).flatMap((event) => event.tiers.map((_, tier) => ({ event, tier })));
   if (designs.length < 4) return null;
   return (
-    <Box as="section" bg="navy.900" color="white" py={{ base: 14, md: 20 }} overflow="hidden" aria-label="Ticket designs">
+    <Box as="section" className="ink" bg="navy.900" color="white" py={{ base: 14, md: 20 }} overflow="hidden" aria-label="Ticket designs">
       <Box maxW="1160px" mx="auto" px={{ base: 4, md: 8 }}>
         <Title intro="Each one is an NFT with its own serial number, light and seal. VIP has a gold frame, Platinum a holographic one.">Tickets worth keeping</Title>
       </Box>
@@ -173,7 +174,7 @@ function UpcomingEvents() {
           : SAMPLES.map((e) => <EventCard key={e.id} event={e} sample />)}
         {/* Fills the last place in the row */}
         {cards.length % 3 === 2 && (
-          <Flex direction="column" justify="flex-end" align="flex-start" position="relative" overflow="hidden" borderRadius="20px" bg="navy.900" color="white" p={6} minH="280px">
+          <Flex className="ink" direction="column" justify="flex-end" align="flex-start" position="relative" overflow="hidden" borderRadius="20px" bg="navy.900" color="white" p={6} minH="280px">
             <Backdrop src="/bands/events.jpg" fade="linear-gradient(180deg, rgba(7,16,29,.35), rgba(7,16,29,.92) 70%)" />
             <Heading as="h3" size="lg" position="relative">Your event could be here</Heading>
             <Text position="relative" mt={2} color="navy.50">Choose a theme, set your prices and resale rules, and ChainPass draws the tickets.</Text>
@@ -186,7 +187,7 @@ function UpcomingEvents() {
 }
 
 const Result = ({ color, title, children }) => (
-  <Box bg={color} color="white" borderRadius="14px" p={5}>
+  <Box className="ink" bg={color} color="white" borderRadius="14px" p={5}>
     <Text fontWeight={800} fontSize="xl">{title}</Text>
     <Text fontSize="sm" mt={1}>{children}</Text>
   </Box>
@@ -196,7 +197,7 @@ const LABELS = { University: "University events", Business: "Tech and business",
 const Categories = () => (
   <SimpleGrid columns={{ base: 2, md: 4 }} spacing={{ base: 3, md: 5 }}>
     {CATEGORIES.map((name) => (
-      <Link key={name} as={RouterLink} to={`/events?type=${name}`} position="relative" borderRadius="16px" overflow="hidden" sx={{ aspectRatio: { base: "1.15", md: "1.5" } }}
+      <Link key={name} as={RouterLink} to={`/events?type=${name}`} bg="#0a1728" position="relative" borderRadius="16px" overflow="hidden" sx={{ aspectRatio: { base: "1.15", md: "1.5" } }}
         _hover={{ textDecoration: "none", "& img": { transform: "scale(1.08)" } }}>
         <Image src={`/categories/${name.toLowerCase()}.jpg`} alt="" loading="lazy" w="100%" h="100%" objectFit="cover" transition="transform .6s" />
         <Box position="absolute" inset={0} bg="linear-gradient(180deg, transparent 40%, rgba(7,13,26,.85))" />
@@ -210,7 +211,7 @@ export default function Landing() {
   useTitle(null);
   return (
     <>
-      <Section bg="navy.900" color="white" position="relative" overflow="hidden" backdrop={<Backdrop src="/hero.jpg" position="center 40%" fade={{ base: "rgba(7,16,29,.78)", md: "linear-gradient(90deg, rgba(7,16,29,.95) 0%, rgba(7,16,29,.8) 45%, rgba(7,16,29,.35) 100%)" }} />}>
+      <Section className="ink" bg="navy.900" color="white" position="relative" overflow="hidden" backdrop={<Backdrop src="/hero.jpg" position="center 40%" fade={{ base: "rgba(7,16,29,.78)", md: "linear-gradient(90deg, rgba(7,16,29,.95) 0%, rgba(7,16,29,.8) 45%, rgba(7,16,29,.35) 100%)" }} />}>
         <Grid templateColumns={{ base: "1fr", lg: "1fr 1.1fr" }} gap={{ base: 10, lg: 14 }} alignItems="center" minH={{ lg: "560px" }}>
           <Box>
             <Heading as="h1" fontSize={{ base: "4xl", md: "6xl" }} lineHeight={1.05}>
@@ -238,7 +239,7 @@ export default function Landing() {
 
       <TicketWall />
 
-      <Section bg="white">
+      <Section bg="surface">
         <Title intro="Concerts, qawwali nights, university events, sports and more.">Find your kind of event</Title>
         <Categories />
       </Section>
@@ -255,13 +256,13 @@ export default function Landing() {
       )}
 
       {IS_DEPLOYED && (
-        <Section bg="navy.900" color="white" position="relative" overflow="hidden" backdrop={<Backdrop src="/bands/resale.jpg" fade="rgba(7,16,29,.82)" />}>
+        <Section className="ink" bg="navy.900" color="white" position="relative" overflow="hidden" backdrop={<Backdrop src="/bands/resale.jpg" fade="rgba(7,16,29,.82)" />}>
           <Title intro={`ChainPass runs on public smart contracts on ${CHAIN.name}. Look at them without trusting this website.`}>Check it yourself</Title>
           <Proof />
         </Section>
       )}
 
-      <Section bg="white">
+      <Section bg="surface">
         <Title>How ChainPass works</Title>
         <SimpleGrid as="ol" listStyleType="none" columns={{ base: 1, sm: 2, lg: 4 }} spacing={8}>
           {STEPS.map(([title, text], i) => (
@@ -283,7 +284,7 @@ export default function Landing() {
         </SimpleGrid>
       </Section>
 
-      <Section bg="navy.800" color="white">
+      <Section className="ink" bg="navy.800" color="white">
         <Title intro="The contract enforces these rules, so no website can skip them.">Resale with limits</Title>
         <SimpleGrid columns={{ base: 1, md: 3 }} spacing={8}>
           <Fact title="Price floor and ceiling">The organizer sets the lowest and highest resale price. Listings outside that range are refused.</Fact>
@@ -309,7 +310,7 @@ export default function Landing() {
         </Grid>
       </Section>
 
-      <Section bg="white">
+      <Section bg="surface">
         <Title>For organizers</Title>
         <SimpleGrid columns={{ base: 1, md: 2 }} spacing={8}>
           <Fact title="Set your own rules">Choose supply, price, resale range and royalty when you request the event.</Fact>
@@ -322,9 +323,9 @@ export default function Landing() {
 
       <Section bg="navy.50">
         <Title intro="Only steps that move money or tickets are transactions.">What uses the blockchain, and who pays the network fee</Title>
-        <TableContainer bg="white" border="1px solid" borderColor="navy.100" borderRadius="16px" tabIndex={0}>
+        <TableContainer bg="surface" border="1px solid" borderColor="navy.100" borderRadius="16px" p={{ base: 3, md: 0 }} tabIndex={0} sx={asCards(COST_HEAD)}>
           <Table>
-            <Thead><Tr>{["Step", "Transaction", "Who pays the fee"].map((h) => <Th key={h} textTransform="none" letterSpacing={0} fontSize="sm">{h}</Th>)}</Tr></Thead>
+            <Thead><Tr>{COST_HEAD.map((h) => <Th key={h} textTransform="none" letterSpacing={0} fontSize="sm">{h}</Th>)}</Tr></Thead>
             <Tbody>{COSTS.map(([step, transaction, payer]) => <Tr key={step}><Td fontWeight={600} whiteSpace={{ base: "normal", md: "nowrap" }}>{step}</Td><Td whiteSpace="normal">{transaction}</Td><Td>{payer}</Td></Tr>)}</Tbody>
           </Table>
         </TableContainer>

@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import {
-  Box, Button, Container, Flex, HStack, IconButton, Link, Menu, MenuButton, MenuItem, MenuList, Stack, Text, useClipboard, useDisclosure,
+  Box, Button, Container, Flex, HStack, IconButton, Link, Menu, MenuButton, MenuItem, MenuList, Portal, Stack, Text, useClipboard, useColorMode, useDisclosure,
 } from "@chakra-ui/react";
 import { NavLink, Link as RouterLink, useLocation } from "react-router-dom";
 import { CHAIN, IS_DEPLOYED, TOKEN, explorerAddress } from "../config";
@@ -26,7 +26,7 @@ const TABS = [
 ];
 
 const TabBar = () => (
-  <Flex as="nav" aria-label="Quick links" display={{ base: "flex", md: "none" }} position="fixed" bottom={0} left={0} right={0} zIndex={10} bg="navy.900" borderTop="1px solid" borderColor="whiteAlpha.300" pb="env(safe-area-inset-bottom)">
+  <Flex as="nav" className="ink" aria-label="Quick links" display={{ base: "flex", md: "none" }} position="fixed" bottom={0} left={0} right={0} zIndex={10} bg="navy.900" borderTop="1px solid" borderColor="whiteAlpha.300" pb="env(safe-area-inset-bottom)">
     {TABS.map(([to, label, path]) => (
       <Link key={to} as={NavLink} to={to} flex="1" minW={0} py={2} display="flex" flexDirection="column" alignItems="center" fontSize="xs" fontWeight={600} color="navy.200" _hover={{ textDecoration: "none" }} _activeLink={{ color: "brand.200" }}>
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={path} /></svg>
@@ -48,20 +48,35 @@ function WalletButton() {
   const { onCopy, hasCopied } = useClipboard(account || "");
   const getTestMoney = useGetTestMoney();
   if (!account) {
-    return <Button size="sm" bg="brand.300" color="navy.900" _hover={{ bg: "brand.200" }} onClick={() => connect()} isLoading={connecting} loadingText="Check wallet">Connect wallet</Button>;
+    return <Button size="sm" px={{ base: 2.5, md: 3 }} bg="brand.300" color="navy.900" _hover={{ bg: "brand.200" }} onClick={() => connect()} isLoading={connecting} loadingText="Check wallet" aria-label="Connect wallet">Connect<Box as="span" display={{ base: "none", sm: "inline" }}>&nbsp;wallet</Box></Button>;
   }
   return (
     <Menu placement="bottom-end">
-      <MenuButton as={Button} size="sm" variant="outline" fontFamily="mono" color="white" borderColor="navy.400" _hover={{ bg: "navy.700" }} _active={{ bg: "navy.700" }}>{shortAddress(account)}</MenuButton>
-      <MenuList zIndex={20}>
+      <MenuButton as={Button} size="sm" variant="outline" px={{ base: 2.5, md: 3 }} fontFamily="mono" color="white" borderColor="navy.400" _hover={{ bg: "navy.700" }} _active={{ bg: "navy.700" }}>{shortAddress(account)}</MenuButton>
+      {/* Outside the header, whose white text would be invisible on the menu */}
+      <Portal><MenuList rootProps={{ zIndex: 20 }}>
         {balance && <Text px={3} py={2} fontSize="sm" fontWeight={700}>{formatUsdt(balance)}</Text>}
         <MenuItem onClick={getTestMoney}>Get 1,000 {TOKEN.symbol}</MenuItem>
         <MenuItem onClick={onCopy} closeOnSelect={false}>{hasCopied ? "Address copied" : "Copy address"}</MenuItem>
         <MenuItem onClick={() => connect({ chooseAccount: true })}>Use another account</MenuItem>
         {disconnect && <MenuItem onClick={disconnect}>Disconnect</MenuItem>}
         {CHAIN.explorer && <MenuItem as="a" href={explorerAddress(account)} target="_blank" rel="noreferrer">View on {CHAIN.explorerName}</MenuItem>}
-      </MenuList>
+      </MenuList></Portal>
     </Menu>
+  );
+}
+
+const SUN = "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v2.5M12 19.5V22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M2 12h2.5M19.5 12H22M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8";
+const MOON = "M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11z";
+
+/** Shows the mode you get by pressing it */
+function ModeButton() {
+  const { colorMode, toggleColorMode } = useColorMode();
+  const dark = colorMode === "dark";
+  const label = dark ? "Switch to light mode" : "Switch to dark mode";
+  return (
+    <IconButton size="sm" variant="ghost" color="white" _hover={{ bg: "whiteAlpha.200" }} _active={{ bg: "whiteAlpha.300" }} onClick={toggleColorMode} aria-label={label} title={label}
+      icon={<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={dark ? SUN : MOON} /></svg>} />
   );
 }
 
@@ -81,8 +96,8 @@ export default function Layout({ children }) {
 
   return (
     <Flex direction="column" minH="100vh">
-      <Link href="#main" position="absolute" left="-999px" _focus={{ left: 4, top: 2, zIndex: 30, bg: "white", p: 2 }}>Skip to content</Link>
-      <Box bg="brand.700" color="white" textAlign="center" fontSize="xs" fontWeight={600} py={1.5} px={4}>
+      <Link href="#main" position="absolute" left="-999px" _focus={{ left: 4, top: 2, zIndex: 30, bg: "surface", p: 2 }}>Skip to content</Link>
+      <Box className="ink" bg="brand.700" color="white" textAlign="center" fontSize="xs" fontWeight={600} py={1.5} px={4}>
         <Text display={{ base: "none", md: "block" }}>
           {CHAIN.testnet
             ? `${CHAIN.name} test network. Payments use ${TOKEN.name}, test money with no real value.`
@@ -90,14 +105,15 @@ export default function Layout({ children }) {
         </Text>
         <Text display={{ md: "none" }}>{CHAIN.testnet ? `${CHAIN.name} test network. ${TOKEN.symbol} has no real value.` : `Live on ${CHAIN.name}. ${TOKEN.symbol} has no cash value, fees are in real ${CHAIN.coin}.`}</Text>
       </Box>
-      <Box as="header" bg="rgba(10,23,40,.94)" color="white" borderBottom="1px solid" borderColor="whiteAlpha.200" position="sticky" top={0} zIndex={10} sx={{ backdropFilter: "blur(12px)" }}>
+      <Box as="header" className="ink" bg="rgba(10,23,40,.94)" color="white" borderBottom="1px solid" borderColor="whiteAlpha.200" position="sticky" top={0} zIndex={10} sx={{ backdropFilter: "blur(12px)" }}>
         <Flex maxW="1160px" mx="auto" px={{ base: 4, md: 8 }} h="64px" align="center" justify="space-between">
-          <Link as={RouterLink} to="/" aria-label="ChainPass home" _hover={{}}><Logo color="white" /></Link>
+          <Link as={RouterLink} to="/" aria-label="ChainPass home" _hover={{}}><Logo color="white" compact /></Link>
           <HStack as="nav" aria-label="Main" display={{ base: "none", lg: "flex" }} spacing={1}>
             {LINKS.map(([to, label]) => <NavItem key={to} to={to}>{label}</NavItem>)}
           </HStack>
-          <HStack>
+          <HStack spacing={{ base: 1, md: 2 }}>
             <WalletButton />
+            <ModeButton />
             <IconButton display={{ lg: "none" }} size="sm" variant="ghost" color="white" _hover={{ bg: "whiteAlpha.200" }} onClick={onToggle} aria-expanded={isOpen}
               aria-label={isOpen ? "Close menu" : "Open menu"} icon={<Text as="span" fontSize="xl" lineHeight={1}>{isOpen ? "✕" : "☰"}</Text>} />
           </HStack>
@@ -120,7 +136,7 @@ export default function Layout({ children }) {
       <Box as="main" id="main" flex="1">{children}</Box>
       <WalletHelp />
       <TabBar />
-      <Box as="footer" bg="navy.900" color="navy.200" pb={{ base: "calc(60px + env(safe-area-inset-bottom))", md: 0 }}>
+      <Box as="footer" className="ink" bg="navy.900" color="navy.200" pb={{ base: "calc(60px + env(safe-area-inset-bottom))", md: 0 }}>
         <Container maxW="1160px" px={{ base: 4, md: 8 }} py={10}>
           <Flex justify="space-between" gap={8} direction={{ base: "column", md: "row" }}>
             <Box maxW="42ch">

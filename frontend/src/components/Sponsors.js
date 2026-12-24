@@ -6,7 +6,7 @@ const slide = keyframes`from { transform: translateX(0); } to { transform: trans
 /** A moving row of brand names. They are examples, which the line below says. */
 export default function Sponsors() {
   return (
-    <Box as="section" aria-label="Sample sponsors" bg="white" borderY="1px solid" borderColor="navy.100" py={8} overflow="hidden">
+    <Box as="section" aria-label="Sample sponsors" bg="surface" borderY="1px solid" borderColor="navy.100" py={8} overflow="hidden">
       <Text textAlign="center" fontSize="sm" fontWeight={700} color="navy.500" mb={5}>Event sponsors</Text>
       <Box position="relative" sx={{ maskImage: "linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent)" }}>
         <Flex w="max-content" animation={`${slide} 34s linear infinite`} _hover={{ animationPlayState: "paused" }}>

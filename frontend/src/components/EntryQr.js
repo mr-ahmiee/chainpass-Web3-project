@@ -73,6 +73,7 @@ function LiveCode({ ticket }) {
   }
   return (
     <Stack align="center" spacing={4}>
+      {/* White in both modes, because scanners need dark squares on a light ground */}
       <Box p={3} bg="white" border="1px solid" borderColor="navy.100" borderRadius="16px">
         <QRCodeSVG value={code} size={288} level="L" marginSize={2} title="Entry QR code" style={{ maxWidth: "100%", height: "auto" }} data-testid="entry-qr" />
       </Box>

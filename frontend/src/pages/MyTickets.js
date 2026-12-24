@@ -43,7 +43,7 @@ function TicketCard({ ticket, event, listing, listingsKnown, reload }) {
   const page = `/tickets/${ticket.id}`;
   const entry = event.state === STATE.ACTIVE && !event.ended;
   return (
-    <Flex as="article" data-ticket={ticket.id} bg="white" border="1px solid" borderColor="navy.100" borderRadius="20px" overflow="hidden" direction="column"
+    <Flex as="article" data-ticket={ticket.id} bg="surface" border="1px solid" borderColor="navy.100" borderRadius="20px" overflow="hidden" direction="column"
       transition="box-shadow .2s" _hover={{ boxShadow: "lg" }}>
       <Link as={RouterLink} to={page} p={3} pb={0}><TicketArt ticketId={ticket.id} event={event} tier={ticket.tier} /></Link>
       <Stack p={5} spacing={3} flex="1">

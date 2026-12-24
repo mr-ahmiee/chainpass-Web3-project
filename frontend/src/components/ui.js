@@ -21,11 +21,12 @@ export function LogoMark({ size = 32 }) {
   );
 }
 
-export function Logo({ color = "navy.900" }) {
+/** compact leaves room for the buttons beside it on a phone */
+export function Logo({ color = "navy.900", compact }) {
   return (
-    <HStack spacing={2.5}>
-      <LogoMark />
-      <Text as="span" fontWeight={800} fontSize="xl" letterSpacing="-0.03em" color={color}>
+    <HStack spacing={compact ? { base: 1.5, md: 2.5 } : 2.5}>
+      <LogoMark size={compact ? 30 : 32} />
+      <Text as="span" fontWeight={800} fontSize={compact ? { base: "md", sm: "xl" } : "xl"} letterSpacing="-0.03em" color={color}>
         ChainPass
       </Text>
     </HStack>
@@ -63,7 +64,7 @@ export const Page = ({ title, intro, action, band, children }) => {
   );
   return (
     <>
-      {band && <Box position="relative" bg="navy.900" color="white" overflow="hidden"><Backdrop src={`/bands/${band}.jpg`} /><Box position="relative" {...inside} pt={{ base: 16, md: 28 }} pb={{ base: 8, md: 12 }}>{head}</Box></Box>}
+      {band && <Box className="ink" position="relative" bg="navy.900" color="white" overflow="hidden"><Backdrop src={`/bands/${band}.jpg`} /><Box position="relative" {...inside} pt={{ base: 16, md: 28 }} pb={{ base: 8, md: 12 }}>{head}</Box></Box>}
       <Box {...inside} py={{ base: 8, md: 12 }}>
         {!band && <Box mb={8}>{head}</Box>}
         {children}
@@ -73,7 +74,7 @@ export const Page = ({ title, intro, action, band, children }) => {
 };
 
 export const Card = (props) => (
-  <Box bg="white" border="1px solid" borderColor="navy.100" borderRadius="16px" p={{ base: 4, md: 6 }} {...props} />
+  <Box bg="surface" border="1px solid" borderColor="navy.100" borderRadius="16px" p={{ base: 4, md: 6 }} {...props} />
 );
 
 export const Stat = ({ label, value, note }) => (
@@ -207,7 +208,7 @@ export function Countdown({ until }) {
 const DateTile = ({ at }) => {
   const part = (options) => new Date(at * 1000).toLocaleDateString("en-GB", { timeZone: "Asia/Karachi", ...options });
   return (
-    <Box position="absolute" top={3} right={3} bg="white" color="navy.900" borderRadius="12px" px={3} py={1.5} textAlign="center" lineHeight={1.1} boxShadow="0 8px 20px -8px rgba(0,0,0,.6)" aria-hidden="true">
+    <Box className="ink" position="absolute" top={3} right={3} bg="white" color="navy.900" borderRadius="12px" px={3} py={1.5} textAlign="center" lineHeight={1.1} boxShadow="0 8px 20px -8px rgba(0,0,0,.6)" aria-hidden="true">
       <Text fontSize="xl" fontWeight={800}>{part({ day: "numeric" })}</Text>
       <Text fontSize="xs" fontWeight={700} color="brand.600">{part({ month: "short" })}</Text>
     </Box>
@@ -230,7 +231,7 @@ export function FromPrice({ event }) {
 
 export function EventCard({ event, to, sample, footer }) {
   const body = (
-    <Stack as="article" h="100%" spacing={0} bg="white" border="1px solid" borderColor="navy.100" borderRadius="20px" overflow="hidden" boxShadow="0 10px 30px -22px rgba(10,23,40,.6)"
+    <Stack as="article" h="100%" spacing={0} bg="surface" border="1px solid" borderColor="navy.100" borderRadius="20px" overflow="hidden" boxShadow="0 10px 30px -22px rgba(10,23,40,.6)"
       transition="transform .25s, border-color .25s, box-shadow .25s" sx={{ "& [data-art]": { transition: "transform .6s" } }}
       _hover={to ? { borderColor: "brand.400", boxShadow: "0 18px 40px -18px rgba(10,23,40,.45)", transform: "translateY(-4px)", "& [data-art]": { transform: "scale(1.06)" } } : undefined}>
       <Box overflow="hidden" position="relative">
@@ -313,7 +314,7 @@ export const Row = ({ label, children }) => (
 );
 
 /** A table on wide screens. On a phone each row becomes a small card, with the column names beside the values. */
-const asCards = (head) => ({
+export const asCards = (head) => ({
   "@media (max-width: 47.99em)": {
     whiteSpace: "normal",
     "& table, & tbody": { display: "block" },
