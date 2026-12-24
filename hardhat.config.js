@@ -32,7 +32,7 @@ module.exports = {
     },
     // Mainnet: transactions cost real POL. scripts/deploy.js asks for a confirmation.
     polygon: {
-      url: MAINNET_RPC_URL || "https://polygon-bor-rpc.publicnode.com",
+      url: MAINNET_RPC_URL || "https://polygon.drpc.org",
       chainId: 137,
       accounts: MAINNET_DEPLOYER_PRIVATE_KEY ? [MAINNET_DEPLOYER_PRIVATE_KEY] : [],
     },

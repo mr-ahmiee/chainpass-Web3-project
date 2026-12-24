@@ -1,8 +1,27 @@
 # ChainPass on Polygon mainnet
 
-**Status: prepared and tested on a private copy, not deployed.** The website still uses Sepolia.
+**Status: live since 24 December 2026.** https://chainpass-tickets.vercel.app uses these contracts.
 
-The evaluation rubric accepts only a mainnet: Ethereum, Polygon, BNB Smart Chain, Base or Arbitrum. ChainPass uses Polygon because starting there costs the least real money. Deploying costs about 2.3 POL (Rs 36), and Binance lets us withdraw as little as 0.44 POL. Base has lower fees, but its smallest Binance withdrawal is about 3 dollars. All prices are in the [expense sheet](ChainPass_Expense_Sheet.xlsx).
+| Contract | Address |
+| --- | --- |
+| ChainPassTickets (NFT, symbol CPASS) | [`0x512bc738EeA15E1458d9426f6c8724D4e74eC758`](https://polygonscan.com/address/0x512bc738EeA15E1458d9426f6c8724D4e74eC758) |
+| ChainPassCredit (CPC, 1,000,000,000 in total) | [`0xC9B16CDAbb01B14ad7e358288bd2C91ca73802A9`](https://polygonscan.com/address/0xC9B16CDAbb01B14ad7e358288bd2C91ca73802A9) |
+| PlatformWallet | [`0xB50820F3981c8212Aed7A4b074707d513abE3ac1`](https://polygonscan.com/address/0xB50820F3981c8212Aed7A4b074707d513abE3ac1) |
+
+| Transaction | Hash | Gas | POL |
+| --- | --- | --- | --- |
+| Create ChainPassCredit (CPC) | [`0x185dcf4a…9ae72c`](https://polygonscan.com/tx/0x185dcf4a324c22d704d652bd9167f997a0c9f00a8d19b09275c53811f19ae72c) | 1,273,839 | 0.3694 |
+| Create ChainPassTickets (NFT) | [`0x30c860d1…0e3598`](https://polygonscan.com/tx/0x30c860d1cc197edddf40333553992860939b748375129e05893b568faa0e3598) | 5,525,045 | 1.6023 |
+| Create PlatformWallet | [`0x19bb186a…9685aa`](https://polygonscan.com/tx/0x19bb186af1fa0e987fb8f0e3cb816feba1e742709ff0f8fbae3f68d1389685aa) | 896,051 | 0.2599 |
+| Set the fees of 2% and 1% | [`0x9088e952…28eaa2`](https://polygonscan.com/tx/0x9088e952b31326b6b6d338d5e4492d24e20aa76cd68d6677bea665247828eaa2) | 38,232 | 0.0111 |
+| Give the server wallet the event role | [`0xe323e0f3…00ea60`](https://polygonscan.com/tx/0xe323e0f3752235aeb241ce6f716d1abfb939e5626bdfcb78e5a3ec0a8000ea60) | 61,385 | 0.0178 |
+| Give the server wallet the payout role | [`0x94e669c1…ce2c0e`](https://polygonscan.com/tx/0x94e669c1663c1dce93c729350b78dc948a2cf8ed9c13cfec939a5c28a3ce2c0e) | 61,385 | 0.0178 |
+| Point NFTs to the website | [`0x55d0537c…e9fb1c`](https://polygonscan.com/tx/0x55d0537c936212947af37fae45a38e5a49499bb4602d1d7db88c2ff525e9fb1c) | 100,464 | 0.0291 |
+| Send 1.17 POL to the server wallet | [`0x8e525a2c…7086fe`](https://polygonscan.com/tx/0x8e525a2c95fb198238c1499d6d04d929c9075e41f7e571cde5cb3162327086fe) | 21,000 | 0.0061 |
+| Create the event | [`0x906484dd…6df11a`](https://polygonscan.com/tx/0x906484dd8694a59369284bd23d14ba3129f6530e21d5d2cb2e041f50c16df11a) | 168,195 | 0.0488 |
+| **Total** | | **8,145,596** | **2.3622** |
+
+The evaluation rubric accepts only a mainnet: Ethereum, Polygon, BNB Smart Chain, Base or Arbitrum. ChainPass uses Polygon because starting there costs the least real money. Deploying cost 2.31 POL (Rs 36), and Binance lets us withdraw as little as 0.44 POL. Base has lower fees, but its smallest Binance withdrawal is about 3 dollars. All prices are in the [expense sheet](ChainPass_Expense_Sheet.xlsx).
 
 ## What is different on Polygon
 
@@ -27,6 +46,7 @@ The ticket contract is the same code on both. CPC is not sold and cannot be exch
    $env:CONFIRM_MAINNET = "yes"; npm run deploy:mainnet
    ```
 
+   If it stops halfway, do not start again from zero: name the contracts that exist already, as described at the top of `scripts/deploy.js`.
 4. Set `ONLINE_CHAIN_ID=137` in `.env`, then `npm run hosting:push` and publish the website again.
 5. `npm run seed:online` adds one event with ten General tickets at 100 CPC. Check-in opens 20 minutes later. It makes no sales on a mainnet.
 6. `npm run check:online`
@@ -60,4 +80,10 @@ The Roman Urdu guide for the presentation is [ChainPass_Guide_Roman_Urdu.pdf](Ch
 - All three contracts were simulated on the real Polygon network without sending anything: 7.76 million gas
 - The real online database created and opened a new mainnet database. The first time takes about 16 seconds
 
-Not tested: real transactions on Polygon, and the real MetaMask app on a phone.
+After the launch, on the real Polygon network:
+
+- `npm run check:online` passed: website, contracts, database, currency, server wallet and its roles. There was no sold ticket to check yet
+- The first deployment stopped after creating CPC. The free Polygon address we used (PublicNode) answers with an error while a transaction is still on its way. The website and the server would have had the same problem, so both now use dRPC, with Tenderly for old sales records. The deployment script learned to go on with contracts that exist, and nothing was paid for twice
+- 130 contract tests and 30 server tests passed again after this change
+
+Not tested: claiming and buying on the real Polygon network, and the real MetaMask app on a phone.

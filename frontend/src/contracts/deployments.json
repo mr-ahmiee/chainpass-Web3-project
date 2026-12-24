@@ -1,4 +1,30 @@
 {
+  "137": {
+    "network": "Polygon",
+    "tickets": "0x512bc738EeA15E1458d9426f6c8724D4e74eC758",
+    "token": "0xC9B16CDAbb01B14ad7e358288bd2C91ca73802A9",
+    "platform": "0xB50820F3981c8212Aed7A4b074707d513abE3ac1",
+    "transactions": {
+      "tickets": "0x30c860d1cc197edddf40333553992860939b748375129e05893b568faa0e3598",
+      "token": "0x185dcf4a324c22d704d652bd9167f997a0c9f00a8d19b09275c53811f19ae72c",
+      "platform": "0x19bb186af1fa0e987fb8f0e3cb816feba1e742709ff0f8fbae3f68d1389685aa"
+    },
+    "constructorArguments": {
+      "ChainPassCredit": [],
+      "ChainPassTickets": [
+        "0xC9B16CDAbb01B14ad7e358288bd2C91ca73802A9",
+        "0x4622B4Cc10EC03Fa1b3536EA9db0c2534511c5A3",
+        600
+      ],
+      "PlatformWallet": [
+        "0x4622B4Cc10EC03Fa1b3536EA9db0c2534511c5A3",
+        "0x1D5Bf6C5b34C9AE5848A721f7e28518865A3b77E",
+        "0x4622B4Cc10EC03Fa1b3536EA9db0c2534511c5A3"
+      ]
+    },
+    "block": 99596357,
+    "deployedAt": "2026-12-24T08:19:56.641Z"
+  },
   "31337": {
     "network": "Hardhat Local",
     "tickets": "0x5067457698Fd6Fa1C6964e416b3f42713513B3dD",

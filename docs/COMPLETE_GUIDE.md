@@ -41,10 +41,10 @@ flowchart LR
   P --> M[MetaMask]
   W --> S[Server: Node.js]
   S --> D[(Database: SQLite or PostgreSQL)]
-  S --> B[Ethereum Sepolia]
+  S --> B[Polygon]
   M --> B
   B --- T[ChainPassTickets]
-  B --- U[MockUSDT]
+  B --- U[ChainPassCredit]
   B --- A[PlatformWallet]
 ```
 
@@ -221,7 +221,7 @@ On Vercel's free plan, a commit is only published if its author is the owner of 
 ### On a phone
 
 1. Open the site in Chrome or Safari and press **Connect wallet**, then **Connect with MetaMask**.
-2. The MetaMask app opens. Approve the request. It lists Ethereum Mainnet next to Sepolia because MetaMask always adds it; ChainPass uses only Sepolia.
+2. The MetaMask app opens. Approve the request. It lists Ethereum Mainnet next to Polygon because MetaMask always adds it; ChainPass uses only Polygon.
 3. Go back to the browser. The page is connected. For each payment, MetaMask opens again and you return the same way.
 
 MetaMask waits one minute for an answer to a payment. **Open the site inside MetaMask** is the second way: it opens the whole site inside the MetaMask app.

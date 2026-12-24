@@ -4,6 +4,9 @@
 //   npx hardhat run scripts/deploy.js --network localhost
 //   npx hardhat run scripts/deploy.js --network sepolia
 //   CONFIRM_MAINNET=yes npx hardhat run scripts/deploy.js --network polygon      (costs real POL)
+//
+// If it stops halfway, go on with the contracts that already exist instead of paying for them again:
+//   ALREADY_DEPLOYED=ChainPassCredit=0x<transaction>,ChainPassTickets=0x<transaction>
 
 const fs = require("fs");
 const path = require("path");
@@ -22,6 +25,7 @@ const MIN_DISPUTE_SECONDS = Number(process.env.MIN_DISPUTE_SECONDS || 600);
 
 // Measured: about 7.9 million gas for everything below. The rest is a reserve.
 const GAS_NEEDED = 9_000_000;
+const ALREADY_DEPLOYED = Object.fromEntries((process.env.ALREADY_DEPLOYED || "").split(",").filter(Boolean).map((pair) => pair.split("=")));
 // Public endpoints share work between nodes, so the next step waits until all of them know the last one
 const confirmations = () => (network.name === "localhost" ? 1 : 3);
 const done = async (sent) => (await sent).wait(confirmations());
@@ -35,7 +39,7 @@ const fees = async () => {
 async function main() {
   const { chainId } = await ethers.provider.getNetwork();
   if (network.name === "hardhat") {
-    throw new Error("Use --network localhost, sepolia or base: the in-memory network is deleted when this script ends.");
+    throw new Error("Use --network localhost, sepolia or polygon: the in-memory network is deleted when this script ends.");
   }
   const target = NETWORKS[chainId];
   if (!target) throw new Error(`Refusing to deploy to chain ${chainId}.`);
@@ -97,7 +101,18 @@ async function fund(deployer, operator, target) {
 }
 
 async function deploy(name, ...args) {
-  const contract = await (await ethers.getContractFactory(name)).deploy(...args, await fees());
+  const factory = await ethers.getContractFactory(name);
+  if (ALREADY_DEPLOYED[name]) {
+    const receipt = await ethers.provider.getTransactionReceipt(ALREADY_DEPLOYED[name]);
+    const sent = await ethers.provider.getTransaction(ALREADY_DEPLOYED[name]);
+    // The same code and the same constructor values, or it is another contract
+    if (receipt?.status !== 1 || !receipt.contractAddress || sent.data !== factory.getDeployTransaction(...args).data) {
+      throw new Error(`${ALREADY_DEPLOYED[name]} did not create this ${name}.`);
+    }
+    console.log(`${name}: ${receipt.contractAddress} (already deployed)`);
+    return { contract: factory.attach(receipt.contractAddress), address: receipt.contractAddress, receipt, args };
+  }
+  const contract = await factory.deploy(...args, await fees());
   const receipt = await contract.deployTransaction.wait(confirmations());
   console.log(`${name}: ${contract.address}`);
   console.log(`  transaction ${receipt.transactionHash}, block ${receipt.blockNumber}, gas ${receipt.gasUsed}`);

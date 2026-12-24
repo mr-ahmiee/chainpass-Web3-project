@@ -4,9 +4,9 @@
 
 **Event tickets you own. Resell them within fair limits. Walk in with a live QR code.**
 
-[**Open the website**](https://chainpass-tickets.vercel.app) · [Complete guide](docs/COMPLETE_GUIDE.md) · [Contracts on Sepolia](docs/SEPOLIA_DEPLOYMENT.md) · [Moving to Polygon mainnet](docs/MAINNET.md)
+[**Open the website**](https://chainpass-tickets.vercel.app) · [Complete guide](docs/COMPLETE_GUIDE.md) · [Contracts on Polygon](docs/MAINNET.md)
 
-![Solidity](https://img.shields.io/badge/Solidity-0.8.17-363636) ![React](https://img.shields.io/badge/React-18-149eca) ![Node.js](https://img.shields.io/badge/Node.js-24%2B-339933) ![Network](https://img.shields.io/badge/Network-Sepolia%20testnet-6b5bd2)
+![Solidity](https://img.shields.io/badge/Solidity-0.8.17-363636) ![React](https://img.shields.io/badge/React-18-149eca) ![Node.js](https://img.shields.io/badge/Node.js-24%2B-339933) ![Network](https://img.shields.io/badge/Network-Polygon%20mainnet-6b5bd2)
 
 ![ChainPass home page](docs/images/home.jpg)
 
@@ -18,7 +18,7 @@ Buying a ticket online usually means trusting a screenshot. You cannot tell whet
 
 ChainPass makes every ticket an NFT. Anyone can check who owns it. It can only be resold inside the price limits the organizer set, and it opens the gate exactly once.
 
-It is our Web3 course project. It runs on the Sepolia test network with test money, so you can try everything for free.
+It is our Web3 course project. It runs on Polygon mainnet. Tickets are paid in ChainPass Credit (CPC), our own currency, which is free to claim and has no cash value. Only the small network fees are real money, in POL.
 
 ## What you can do
 
@@ -99,13 +99,15 @@ sequenceDiagram
 
 Ownership, payments, limits and refunds are on the blockchain. Descriptions, staff codes and check-ins are on the server, so scanning a ticket is instant and costs nothing.
 
-## Contracts on Sepolia
+## Contracts on Polygon
 
 | Contract | Address |
 | --- | --- |
-| ChainPassTickets | [`0x8D41F57d212d288eBBc8943F3fd2ff6359885f0a`](https://sepolia.etherscan.io/address/0x8D41F57d212d288eBBc8943F3fd2ff6359885f0a) |
-| MockUSDT | [`0x7F186A4429F916b097d21eA068bD49ab92E6F968`](https://sepolia.etherscan.io/address/0x7F186A4429F916b097d21eA068bD49ab92E6F968) |
-| PlatformWallet | [`0x3250891cd766BB535Ea62Fd7062716f95691701F`](https://sepolia.etherscan.io/address/0x3250891cd766BB535Ea62Fd7062716f95691701F) |
+| ChainPassTickets (NFT) | [`0x512bc738EeA15E1458d9426f6c8724D4e74eC758`](https://polygonscan.com/address/0x512bc738EeA15E1458d9426f6c8724D4e74eC758) |
+| ChainPassCredit (CPC) | [`0xC9B16CDAbb01B14ad7e358288bd2C91ca73802A9`](https://polygonscan.com/address/0xC9B16CDAbb01B14ad7e358288bd2C91ca73802A9) |
+| PlatformWallet | [`0xB50820F3981c8212Aed7A4b074707d513abE3ac1`](https://polygonscan.com/address/0xB50820F3981c8212Aed7A4b074707d513abE3ac1) |
+
+An earlier version ran on the Sepolia test network: [its contracts and test transactions](docs/SEPOLIA_DEPLOYMENT.md).
 
 ## Tests
 

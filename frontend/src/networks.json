@@ -12,7 +12,7 @@
   },
   "137": {
     "name": "Polygon", "testnet": false, "token": "ChainPassCredit", "coin": "POL",
-    "rpcUrl": "https://polygon-bor-rpc.publicnode.com", "historyUrl": "https://poly.api.pocket.network",
+    "rpcUrl": "https://polygon.drpc.org", "historyUrl": "https://polygon.gateway.tenderly.co",
     "explorer": "https://polygonscan.com", "explorerName": "PolygonScan",
     "tipGwei": "40", "lowBalance": 0.2, "gift": "1", "logOverlap": 90
   }
