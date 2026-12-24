@@ -18,9 +18,9 @@ An organizer adds one photo of the artist. ChainPass turns it into ticket artwor
 | Theme scenes | Blender, on our own computer, once | None |
 | Fonts | Manrope, Bebas Neue, Playfair Display, Noto Naskh Arabic (open licence) | None |
 
-![Examples: one image, different themes, styles, types and tickets](images/artwork-examples.jpg)
+![The eight scenes as General, VIP and Platinum tickets](images/artwork-examples.jpg)
 
-The person in these examples is from the project's own illustration.
+With a photo, the artist stands in front of the scene with a glowing outline.
 
 ## Is this AI image generation?
 

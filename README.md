@@ -4,7 +4,7 @@
 
 **Event tickets you own. Resell them within fair limits. Walk in with a live QR code.**
 
-[**Open the website**](https://chainpass-tickets.vercel.app) · [Complete guide](docs/COMPLETE_GUIDE.md) · [Contracts on Polygon](docs/MAINNET.md)
+[**Open the website**](https://chainpass-tickets.vercel.app) · [Complete guide](docs/COMPLETE_GUIDE.md) · [Contracts on Polygon](docs/MAINNET.md) · [Rubric answers](docs/ChainPass_Rubric_Answers.pdf) · [Economy model](docs/ChainPass_Economy_Model.xlsx)
 
 ![Solidity](https://img.shields.io/badge/Solidity-0.8.17-363636) ![React](https://img.shields.io/badge/React-18-149eca) ![Node.js](https://img.shields.io/badge/Node.js-24%2B-339933) ![Network](https://img.shields.io/badge/Network-Polygon%20mainnet-6b5bd2)
 
@@ -41,9 +41,9 @@ It is our Web3 course project. It runs on Polygon mainnet. Tickets are paid in C
 | --- | --- | --- | --- |
 | ![Ten tickets bought at once](docs/images/phone-bought.jpg) | ![Ticket page on a phone](docs/images/ticket-phone.jpg) | ![Organizer dashboard](docs/images/phone-organizer.jpg) | ![Admin dashboard](docs/images/phone-admin.jpg) |
 
-Every ticket is drawn when it is sold. One event image gives as many different tickets as there are buyers:
+Every ticket is drawn when it is sold, with its own serial number, light and seal. The scenes are our own 3D renders, and an organizer can add a photo of the performer:
 
-![Different tickets made from one image](docs/images/artwork-examples.jpg)
+![Ticket designs for eight kinds of event](docs/images/artwork-examples.jpg)
 
 ## Run it yourself
 

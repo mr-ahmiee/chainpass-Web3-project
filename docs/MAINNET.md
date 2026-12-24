@@ -21,6 +21,19 @@
 | Create the event | [`0x906484dd…6df11a`](https://polygonscan.com/tx/0x906484dd8694a59369284bd23d14ba3129f6530e21d5d2cb2e041f50c16df11a) | 168,195 | 0.0488 |
 | **Total** | | **8,145,596** | **2.3622** |
 
+## Events on sale
+
+| ID | Event | Date | CPC: General / VIP / Platinum | Tickets | Resale | Created in | POL |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | ChainPass Music Festival | 7 January 2027 | 100 | 10 | No, check-in is open | [`0x906484dd…6df11a`](https://polygonscan.com/tx/0x906484dd8694a59369284bd23d14ba3129f6530e21d5d2cb2e041f50c16df11a) | 0.0488 |
+| 2 | Air University Concert Night | 7 February 2027 | 100 / 250 / 500 | 140 | No, check-in is open | [`0x3335bfe6…0b263c`](https://polygonscan.com/tx/0x3335bfe6aed2b13a5d94d30160b6c198a49ebb00123ed69203c31451970b263c) | 0.0672 |
+| 3 | Atif Aslam Tribute Night | 23 January 2027 | 150 / 350 / 700 | 160 | Yes | [`0xffd80afc…b6b960`](https://polygonscan.com/tx/0xffd80afc3a9d49ab78779aaba2c8ba796cebe12f8c43439680fea8e6b5b6b960) | 0.0672 |
+| 4 | Mehfil-e-Qawwali | 17 January 2027 | 120 / 300 / 600 | 80 | Yes | [`0x6e2d1265…920bb5`](https://polygonscan.com/tx/0x6e2d1265cacd201d315c734d177e249796f36f8d36da7f437158397efe920bb5) | 0.0672 |
+| 5 | Inter-University Cricket Final | 29 January 2027 | 60 / 150 / 300 | 200 | Yes | [`0xfdf6a70e…00c9f0`](https://polygonscan.com/tx/0xfdf6a70edc7e2a27c0bffc4ed3d96cf64514bc2646ceff082b3682843a00c9f0) | 0.0672 |
+| 6 | Drone and AI Expo 2027 | 14 February 2027 | 80 / 200 | 150 | Yes | [`0x4c9b82b6…460375`](https://polygonscan.com/tx/0x4c9b82b69f1911375937432e7cfc8df88595f2ada8443c84dccdcfe221460375) | 0.0591 |
+
+Events 2 to 6 were added on 24 December 2026 and cost 0.3279 POL together, paid by the server wallet. All are samples, and each event page says so. Everything spent on the mainnet so far: 2.7859 POL (about Rs 43).
+
 The evaluation rubric accepts only a mainnet: Ethereum, Polygon, BNB Smart Chain, Base or Arbitrum. ChainPass uses Polygon because starting there costs the least real money. Deploying cost 2.31 POL (Rs 36), and Binance lets us withdraw as little as 0.44 POL. Base has lower fees, but its smallest Binance withdrawal is about 3 dollars. All prices are in the [expense sheet](ChainPass_Expense_Sheet.xlsx).
 
 ## What is different on Polygon
@@ -48,7 +61,7 @@ The ticket contract is the same code on both. CPC is not sold and cannot be exch
 
    If it stops halfway, do not start again from zero: name the contracts that exist already, as described at the top of `scripts/deploy.js`.
 4. Set `ONLINE_CHAIN_ID=137` in `.env`, then `npm run hosting:push` and publish the website again.
-5. `npm run seed:online` adds one event with ten General tickets at 100 CPC. Check-in opens 20 minutes later. It makes no sales on a mainnet.
+5. `npm run seed:online` adds the events in `MAINNET_EVENTS` (`scripts/sample-events.js`) that are not there yet. It makes no sales on a mainnet.
 6. `npm run check:online`
 7. Optional: `npm run verify:mainnet` publishes the source code of the contracts, so anyone can read it.
 
@@ -56,7 +69,7 @@ To go back to Sepolia, set `ONLINE_CHAIN_ID=11155111` and repeat step 4.
 
 ## The rubric, point by point
 
-"Game" in the rubric is the ChainPass website here.
+"Game" in the rubric is the ChainPass website here. Full answers with links are in the [rubric answers](ChainPass_Rubric_Answers.pdf).
 
 | Point | Where to show it |
 | --- | --- |
@@ -87,4 +100,6 @@ After the launch, on the real Polygon network:
 - 130 contract tests and 30 server tests passed again after this change
 - First customer, from the MetaMask app on a real phone: claimed 1,000 CPC ([`0x269f2a59…6343b2`](https://polygonscan.com/tx/0x269f2a59017771ba74ae6891b0006c71a2a196e0529ce14ff9d621e3c16343b2), 0.0239 POL) and bought ticket 1000001 for 100 CPC ([`0xbbe265db…61bc51`](https://polygonscan.com/tx/0xbbe265dbd91b45993d4510f63fd230b046bac6ff6d71517fd9b494055061bc51), 0.0719 POL). Polygon shows that wallet as the owner, and its balance is 900 CPC
 
-Not tested yet: showing the NFT inside the MetaMask app, and scanning an entry QR code with real phone cameras on Polygon.
+- After the redesign and the new artwork: 30 server tests on SQLite and on PostgreSQL, and 155 browser checks on the local setup and on a stand-in for Vercel, all passed
+
+Not tested yet: showing the picture of the NFT inside the MetaMask app, and scanning an entry QR code with real phone cameras on Polygon.
