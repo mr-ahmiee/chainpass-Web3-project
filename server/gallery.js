@@ -5,7 +5,7 @@ const FULL = 1000;
 const SMALL = 500;
 const BANNER = 1200;
 
-const inline = (png) => `data:image/png;base64,${png.toString("base64")}`;
+const inline = (jpeg) => `data:image/jpeg;base64,${jpeg.toString("base64")}`;
 
 /** Draws event and ticket pictures once, then serves them from storage */
 function createGallery({ storage }) {
@@ -16,7 +16,7 @@ function createGallery({ storage }) {
     if (saved) return saved;
     // Several visitors asking at once wait for the same drawing
     if (!drawing.has(key)) {
-      drawing.set(key, Promise.resolve(draw()).then((svg) => render(svg, width)).then((data) => storage.save(key, data, "image/png")).finally(() => drawing.delete(key)));
+      drawing.set(key, Promise.resolve(draw()).then((svg) => render(svg, width)).then((data) => storage.save(key, data, "image/jpeg")).finally(() => drawing.delete(key)));
     }
     return drawing.get(key);
   };

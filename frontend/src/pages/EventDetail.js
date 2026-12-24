@@ -5,7 +5,7 @@ import { DesignArt, EventArt } from "../components/Art";
 import MintSuccess from "../components/MintSuccess";
 import PayButton, { useGetTestMoney } from "../components/PayButton";
 import ResaleList from "../components/ResaleList";
-import { Address, Availability, Card, EmptyState, Notice, Pill, Price, RateNote, Ready, Row, StageBadge, TxLink, useTitle } from "../components/ui";
+import { Address, Availability, Card, Countdown, EmptyState, Notice, Pill, Price, RateNote, Ready, Row, StageBadge, TxLink, useTitle } from "../components/ui";
 import { ADDRESSES, GAS, TOKEN } from "../config";
 import { useChainPass } from "../context/ChainPass";
 import { useEvent } from "../context/useEvent";
@@ -145,16 +145,24 @@ function Detail() {
   }
   return (
     <>
-      <EventArt event={event} h={{ base: "220px", md: "400px" }} borderRadius="20px" mb={8} />
+      <Box position="relative" borderRadius="24px" overflow="hidden" mb={8} bg="navy.900" color="white" boxShadow="0 30px 60px -36px rgba(10,23,40,.9)">
+        <EventArt event={event} position="absolute" inset={0} h="100%" w="100%" />
+        <Box position="absolute" inset={0} bg="linear-gradient(180deg, rgba(7,16,29,.05) 20%, rgba(7,16,29,.62) 58%, rgba(7,16,29,.94) 100%)" />
+        <Flex position="relative" direction="column" justify="flex-end" minH={{ base: "420px", md: "520px" }} p={{ base: 5, md: 9 }}>
+          <HStack><StageBadge event={event} />{event.category && <Pill bg="rgba(10,23,40,.78)" color="white">{event.category}</Pill>}</HStack>
+          <Heading as="h1" fontSize={{ base: "3xl", md: "6xl" }} lineHeight={1.05} mt={4} overflowWrap="anywhere">{event.name}</Heading>
+          {event.artist && <Text mt={2} fontSize={{ base: "lg", md: "2xl" }} fontWeight={700} color="brand.200">{event.artist}</Text>}
+          <Flex mt={5} gap={5} justify="space-between" align={{ md: "flex-end" }} direction={{ base: "column", md: "row" }}>
+            <Box fontSize={{ base: "md", md: "lg" }}>
+              <Text>{formatDate(event.startsAt, { dateStyle: "full", timeStyle: "short" })}</Text>
+              <Text overflowWrap="anywhere">{event.place || "Venue not announced"}</Text>
+            </Box>
+            {event.onSale && <Countdown until={event.startsAt} />}
+          </Flex>
+        </Flex>
+      </Box>
       <Grid templateColumns={{ base: "minmax(0,1fr)", lg: "minmax(0,1fr) 360px" }} gap={10} alignItems="start">
         <Stack spacing={8}>
-          <Box>
-            <HStack><StageBadge event={event} />{event.category && <Pill colorScheme="purple">{event.category}</Pill>}</HStack>
-            <Heading as="h1" size="xl" mt={3} overflowWrap="anywhere">{event.name}</Heading>
-            {event.artist && <Text mt={1} fontSize="xl" fontWeight={700} color="brand.600">{event.artist}</Text>}
-            <Text mt={2} fontSize="lg" color="navy.600">{formatDate(event.startsAt, { dateStyle: "full", timeStyle: "short" })}</Text>
-            <Text fontSize="lg" color="navy.600" overflowWrap="anywhere">{event.place || "Venue not announced"}</Text>
-          </Box>
           {!event.genuine && !serverDown && (
             <Notice status="warning">The description of this event is missing or does not match the one approved on the blockchain. Check with ChainPass before you buy.</Notice>
           )}

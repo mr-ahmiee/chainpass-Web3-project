@@ -100,7 +100,7 @@ function Tickets() {
 
 export default function MyTickets() {
   return (
-    <Page title="My tickets" intro="Tickets, resale listings and refunds for the connected wallet.">
+    <Page band="tickets" title="My tickets" intro="Tickets, resale listings and refunds for the connected wallet.">
       <Ready wallet purpose="Your tickets live in your wallet. Connect it to see them."><Tickets /></Ready>
     </Page>
   );

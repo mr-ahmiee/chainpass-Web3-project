@@ -273,7 +273,7 @@ function createHandler(config, overrides = {}) {
       const ticket = await mintedTicket(Number(id));
       return ticketMetadata({ ...ticket, image: await gallery.forWallets(ticket.details, ticket.tier, ticket.ticketId), publicUrl: config.publicUrl });
     },
-    "GET /api/tickets/:id/image.png": async (req, { id, size }) => {
+    "GET /api/tickets/:id/image.jpg": async (req, { id, size }) => {
       const { details, tier, ticketId } = await mintedTicket(Number(id));
       return image(await gallery.ticket(details, tier, ticketId, size === "small"), LONG);
     },

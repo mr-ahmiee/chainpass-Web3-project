@@ -28,7 +28,7 @@ export default function Events() {
 
   return (
     <>
-    <Page title="Events" intro={`Prices are in ${TOKEN.name}. Remaining tickets are read live from the blockchain.`}>
+    <Page band="events" title="Events" intro={`Prices are in ${TOKEN.name}. Remaining tickets are read live from the blockchain.`}>
       <Ready>
         <Flex gap={4} mb={8} direction={{ base: "column", sm: "row" }}>
           <FormControl maxW={{ sm: "340px" }}>

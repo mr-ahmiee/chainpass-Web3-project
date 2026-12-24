@@ -4,12 +4,13 @@ import {
 } from "@chakra-ui/react";
 import { Link as RouterLink } from "react-router-dom";
 import Activity, { LiveDot } from "../components/Activity";
-import { DesignArt } from "../components/Art";
+import { DesignArt, EventArt } from "../components/Art";
+import Proof from "../components/Proof";
 import Sponsors from "../components/Sponsors";
-import { EventCard, Loading, useTitle } from "../components/ui";
+import { Backdrop, Countdown, EventCard, FromPrice, Loading, Pill, useTitle } from "../components/ui";
 import { CHAIN, GAS, IS_DEPLOYED, TOKEN, isHidden } from "../config";
 import { useChainPass } from "../context/ChainPass";
-import { CATEGORIES, clock } from "../lib/chain";
+import { CATEGORIES, TIERS, clock } from "../lib/chain";
 import { parseUsdt } from "../lib/money";
 
 const SAMPLES = [
@@ -42,9 +43,10 @@ const FAQ = [
   ["What if the gate has no internet?", "The scanner shows Cannot verify and never shows Valid. Staff then follow the event's fallback procedure."],
 ];
 
-const Section = ({ children, bg, ...props }) => (
+const Section = ({ children, bg, backdrop, ...props }) => (
   <Box as="section" bg={bg} {...props}>
-    <Box maxW="1160px" mx="auto" px={{ base: 4, md: 8 }} py={{ base: 14, md: 20 }}>{children}</Box>
+    {backdrop}
+    <Box position="relative" maxW="1160px" mx="auto" px={{ base: 4, md: 8 }} py={{ base: 14, md: 20 }}>{children}</Box>
   </Box>
 );
 
@@ -79,16 +81,16 @@ const COSTS = [
 const float = keyframes`0%, 100% { translate: 0 0; } 50% { translate: 0 -14px; }`;
 const FAN = [["-9deg", "-22%", "4%", 0], ["8deg", "22%", "4%", 1.3], ["0deg", "0%", "0%", 0.6]];
 
-/** Real ticket designs from the next events, or the drawing when nothing is on sale */
+/** Real ticket designs from the next events */
 function Hero() {
   const { events } = useChainPass();
   const next = (events || []).filter((e) => e.onSale && e.ref && !isHidden(e.id)).sort((a, b) => b.featured - a.featured || a.startsAt - b.startsAt);
-  if (!next.length) return <Image src="/hero.jpg" alt="Illustration of a concertgoer holding a phone with a ticket QR code outside a venue" borderRadius="20px" w="100%" sx={{ aspectRatio: "16/9" }} objectFit="cover" />;
+  if (!next.length) return <Box />;
   // The best type of up to three events, so the pictures differ
   const picks = [0, 1, 2].map((i) => next[i % next.length]).map((event, i) => ({ event, tier: Math.max(0, event.tiers.length - 1 - Math.floor(i / next.length)) }));
   return (
     <Box position="relative" sx={{ aspectRatio: { base: "1.15", md: "1.25" } }} data-hero="tickets">
-      <Box position="absolute" inset="8%" borderRadius="full" bg="radial-gradient(circle, rgba(82,197,185,.55), rgba(155,107,255,.25) 55%, transparent 72%)" filter="blur(20px)" />
+      <Box position="absolute" inset="8%" borderRadius="full" bg="radial-gradient(circle, rgba(7,16,29,.75), transparent 70%)" filter="blur(20px)" />
       {picks.map(({ event, tier }, i) => {
         const [turn, x, y, delay] = FAN[i];
         return (
@@ -102,13 +104,61 @@ function Hero() {
   );
 }
 
+/** The next event across the whole width */
+function Spotlight({ event }) {
+  return (
+    <Box position="relative" borderRadius="24px" overflow="hidden" bg="navy.900" color="white" mb={6} boxShadow="0 30px 60px -36px rgba(10,23,40,.9)" data-spotlight={event.id}>
+      <EventArt event={event} position="absolute" inset={0} h="100%" w="100%" />
+      <Box position="absolute" inset={0} bg={{ base: "linear-gradient(180deg, rgba(7,16,29,.1), rgba(7,16,29,.93) 70%)", md: "linear-gradient(90deg, rgba(7,16,29,.94) 0%, rgba(7,16,29,.7) 42%, rgba(7,16,29,.05) 85%)" }} />
+      <Flex position="relative" direction="column" justify="flex-end" align="flex-start" minH={{ base: "460px", md: "440px" }} p={{ base: 5, md: 10 }} maxW="640px">
+        <HStack><Pill bg="brand.300" color="navy.900">Next event</Pill>{event.category && <Pill bg="rgba(10,23,40,.78)" color="white">{event.category}</Pill>}</HStack>
+        <Heading as="h3" mt={4} fontSize={{ base: "3xl", md: "5xl" }} lineHeight={1.05} overflowWrap="anywhere">{event.name}</Heading>
+        <Text mt={3} fontSize="lg">{[event.artist, event.place].filter(Boolean).join(" · ")}</Text>
+        <Box mt={5}><Countdown until={event.startsAt} /></Box>
+        <HStack mt={6} spacing={5} align="center">
+          <Button as={RouterLink} to={`/events/${event.id}`} size="lg" bg="brand.300" color="navy.900" _hover={{ bg: "brand.200" }}>Get tickets</Button>
+          <Box sx={{ "& p, & span": { color: "white" } }}><FromPrice event={event} /></Box>
+        </HStack>
+      </Flex>
+    </Box>
+  );
+}
+
+const drift = keyframes`from { transform: translateX(0); } to { transform: translateX(-50%); }`;
+
+/** Every ticket type of the events on sale, in a slow moving row */
+function TicketWall() {
+  const { events } = useChainPass();
+  const designs = (events || []).filter((e) => e.onSale && e.ref && !isHidden(e.id)).flatMap((event) => event.tiers.map((_, tier) => ({ event, tier })));
+  if (designs.length < 4) return null;
+  return (
+    <Box as="section" bg="navy.900" color="white" py={{ base: 14, md: 20 }} overflow="hidden" aria-label="Ticket designs">
+      <Box maxW="1160px" mx="auto" px={{ base: 4, md: 8 }}>
+        <Title intro="Each one is an NFT with its own serial number, light and seal. VIP has a gold frame, Platinum a holographic one.">Tickets worth keeping</Title>
+      </Box>
+      <Flex w="max-content" animation={`${drift} ${designs.length * 6}s linear infinite`} _hover={{ animationPlayState: "paused" }}>
+        {[0, 1].map((copy) => (
+          <Flex key={copy} aria-hidden={copy === 1}>
+            {designs.map(({ event, tier }) => (
+              <Link key={`${event.id}-${tier}`} as={RouterLink} to={`/events/${event.id}`} tabIndex={copy ? -1 : undefined} aria-label={`${TIERS[tier]} ticket, ${event.name}`} w={{ base: "230px", md: "310px" }} mr={5} transition="transform .3s" _hover={{ transform: "translateY(-8px)" }}>
+                <DesignArt event={event} tier={tier} borderRadius="20px" />
+              </Link>
+            ))}
+          </Flex>
+        ))}
+      </Flex>
+    </Box>
+  );
+}
+
 function UpcomingEvents() {
   const { events, loadError } = useChainPass();
   if (IS_DEPLOYED && !events && !loadError) return <Loading />;
   const upcoming = (events || [])
     .filter((e) => e.onSale && e.startsAt > clock() && !isHidden(e.id))
     .sort((a, b) => b.featured - a.featured || a.startsAt - b.startsAt)
-    .slice(0, 6);
+    .slice(0, 7);
+  const cards = upcoming.slice(upcoming.length > 1 ? 1 : 0);
   return (
     <>
       {!upcoming.length && (
@@ -116,10 +166,20 @@ function UpcomingEvents() {
           {loadError ? "Live events could not be loaded." : "No live events are on sale right now."} These samples show what a listing looks like and can't be bought.
         </Text>
       )}
-      <SimpleGrid columns={{ base: 1, md: 3 }} spacing={6}>
+      {upcoming.length > 1 && <Spotlight event={upcoming[0]} />}
+      <SimpleGrid columns={{ base: 1, md: 2, lg: 3 }} spacing={6}>
         {upcoming.length
-          ? upcoming.map((e) => <EventCard key={e.id} event={e} to={`/events/${e.id}`} />)
+          ? cards.map((e) => <EventCard key={e.id} event={e} to={`/events/${e.id}`} />)
           : SAMPLES.map((e) => <EventCard key={e.id} event={e} sample />)}
+        {/* Fills the last place in the row */}
+        {cards.length % 3 === 2 && (
+          <Flex direction="column" justify="flex-end" align="flex-start" position="relative" overflow="hidden" borderRadius="20px" bg="navy.900" color="white" p={6} minH="280px">
+            <Backdrop src="/bands/events.jpg" fade="linear-gradient(180deg, rgba(7,16,29,.35), rgba(7,16,29,.92) 70%)" />
+            <Heading as="h3" size="lg" position="relative">Your event could be here</Heading>
+            <Text position="relative" mt={2} color="navy.50">Choose a theme, set your prices and resale rules, and ChainPass draws the tickets.</Text>
+            <Button position="relative" as={RouterLink} to="/organizer/new" mt={5} bg="brand.300" color="navy.900" _hover={{ bg: "brand.200" }}>Request an event</Button>
+          </Flex>
+        )}
       </SimpleGrid>
     </>
   );
@@ -150,13 +210,13 @@ export default function Landing() {
   useTitle(null);
   return (
     <>
-      <Section bg="navy.900" color="white">
-        <Grid templateColumns={{ base: "1fr", lg: "1fr 1.1fr" }} gap={{ base: 10, lg: 14 }} alignItems="center">
+      <Section bg="navy.900" color="white" position="relative" overflow="hidden" backdrop={<Backdrop src="/hero.jpg" position="center 40%" fade={{ base: "rgba(7,16,29,.78)", md: "linear-gradient(90deg, rgba(7,16,29,.95) 0%, rgba(7,16,29,.8) 45%, rgba(7,16,29,.35) 100%)" }} />}>
+        <Grid templateColumns={{ base: "1fr", lg: "1fr 1.1fr" }} gap={{ base: 10, lg: 14 }} alignItems="center" minH={{ lg: "560px" }}>
           <Box>
             <Heading as="h1" fontSize={{ base: "4xl", md: "6xl" }} lineHeight={1.05}>
               Own Your Ticket. <Box as="span" color="brand.300">Verify It <Box as="span" whiteSpace="nowrap">On-Chain.</Box></Box>
             </Heading>
-            <Text fontSize="lg" color="navy.100" mt={6} maxW="48ch">
+            <Text fontSize="xl" color="navy.50" mt={6} maxW="44ch">
               Pay once in {TOKEN.symbol}, get your ticket as an NFT, and show a QR code at the door. Your money stays in escrow until the event has happened.
             </Text>
             <HStack mt={8} spacing={3} flexWrap="wrap">
@@ -176,6 +236,8 @@ export default function Landing() {
         <UpcomingEvents />
       </Section>
 
+      <TicketWall />
+
       <Section bg="white">
         <Title intro="Concerts, qawwali nights, university events, sports and more.">Find your kind of event</Title>
         <Categories />
@@ -189,6 +251,13 @@ export default function Landing() {
             <HStack as="span" display="inline-flex" spacing={4}><LiveDot /><span>Live from the blockchain</span></HStack>
           </Title>
           <Activity />
+        </Section>
+      )}
+
+      {IS_DEPLOYED && (
+        <Section bg="navy.900" color="white" position="relative" overflow="hidden" backdrop={<Backdrop src="/bands/resale.jpg" fade="rgba(7,16,29,.82)" />}>
+          <Title intro={`ChainPass runs on public smart contracts on ${CHAIN.name}. Look at them without trusting this website.`}>Check it yourself</Title>
+          <Proof />
         </Section>
       )}
 

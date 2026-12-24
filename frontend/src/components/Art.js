@@ -75,7 +75,7 @@ function PlainTicket({ event, tier, ticketId }) {
 export function TicketArt({ ticketId, event, tier, large, ...props }) {
   const number = String(ticketNumber(ticketId)).padStart(5, "0");
   return (
-    <Picture src={`/api/tickets/${ticketId}/image.png${large ? "" : "?size=small"}`} sx={{ aspectRatio: "1" }} borderRadius="16px" bg="navy.900"
+    <Picture src={`/api/tickets/${ticketId}/image.jpg${large ? "" : "?size=small"}`} sx={{ aspectRatio: "1" }} borderRadius="16px" bg="navy.900"
       alt={`${TIERS[tier]} ticket ${number} for ${event?.name || `event ${eventIdOf(ticketId)}`}`}
       fallback={<PlainTicket event={event} tier={tier} ticketId={ticketId} />} {...props} />
   );

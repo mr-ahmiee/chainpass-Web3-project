@@ -8,7 +8,7 @@ A real answer from the local server:
 {
   "name": "HAVI Live Concert - Platinum Ticket #00003",
   "description": "Official ChainPass digital ticket for HAVI Live Concert, City Auditorium, Wah Cantt. The picture is a collectible. Entry needs the live QR code from ChainPass.",
-  "image": "data:image/png;base64,iVBORw0KGgo…",
+  "image": "data:image/jpeg;base64,/9j/4AAQSkZJ…",
   "external_url": "http://localhost:4000/tickets/1000003",
   "attributes": [
     {"trait_type": "Event", "value": "HAVI Live Concert"},
@@ -25,7 +25,7 @@ A real answer from the local server:
 }
 ```
 
-`image` holds the picture itself, 500 pixels wide and shortened above. MetaMask drops picture links it does not trust, and a picture inside the answer needs no link. The full size stays at `<PUBLIC_URL>/api/tickets/<ID>/image.png`. With IPFS set up, `image` is an `ipfs://` address. See [storage setup](NFT_STORAGE_SETUP.md).
+`image` holds the picture itself, 500 pixels wide and shortened above. MetaMask drops picture links it does not trust, and a picture inside the answer needs no link. The full size stays at `<PUBLIC_URL>/api/tickets/<ID>/image.jpg`. With IPFS set up, `image` is an `ipfs://` address. See [storage setup](NFT_STORAGE_SETUP.md).
 
 - **Serial** is explained in the [artwork generator](FREE_NFT_ARTWORK_GENERATOR.md).
 - Ticket numbers count up within each event, across all types. The token ID is unique across ChainPass.

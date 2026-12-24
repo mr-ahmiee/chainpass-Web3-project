@@ -2,7 +2,7 @@
 
 | Mode | When | Where pictures live | `image` in the metadata |
 | --- | --- | --- | --- |
-| Server | No `PINATA_JWT` | On your computer: `server/data/art`. Online: drawn when needed and kept by Vercel's network | The picture itself, as `data:image/png;base64,…` |
+| Server | No `PINATA_JWT` | On your computer: `server/data/art`. Online: drawn when needed and kept by Vercel's network | The picture itself, as `data:image/jpeg;base64,…` |
 | IPFS | `PINATA_JWT` is set | Public IPFS through Pinata, plus a copy on the server | `ipfs://<CID>` |
 
 **Tested:** server mode, and IPFS mode against a stand-in provider. **Not tested:** a real Pinata account. That needs a team member to create one.

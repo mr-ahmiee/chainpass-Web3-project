@@ -20,7 +20,7 @@ function Listings() {
 
 export default function Resale() {
   return (
-    <Page title="Resale" intro="Pay once and the ticket moves to your wallet in the same transaction.">
+    <Page band="resale" title="Resale" intro="Pay once and the ticket moves to your wallet in the same transaction.">
       <Ready><Listings /></Ready>
     </Page>
   );

@@ -49,7 +49,7 @@ const fetchBytes = async (url) => Buffer.from(await (await fetch(url)).arrayBuff
     check("another theme changes the preview", velvet[0] !== stage[0]);
     await f("Artist photo or poster").setInputFiles({ name: "x.png", mimeType: "image/png", buffer: Buffer.from("not an image") });
     check("a broken image file is refused", await shows(org.getByText("not an image your browser can open")));
-    await f("Artist photo or poster").setInputFiles("frontend/public/hero.jpg");
+    await f("Artist photo or poster").setInputFiles("e2e/person.jpg");
     await org.getByRole("button", { name: "Change image" }).waitFor({ timeout: 45000 });
     const cut = await designs();
     check("AI in the browser cuts out the person and puts them on the theme", cut[0] !== velvet[0] && (await org.getByRole("checkbox", { name: /Cut out the artist/ }).isChecked()));
@@ -64,7 +64,7 @@ const fetchBytes = async (url) => Buffer.from(await (await fetch(url)).arrayBuff
     await org.getByLabel("Link to an image").fill("https://127.0.0.1/private.jpg");
     await org.getByRole("button", { name: "Use link" }).click();
     check("a link to a private address is refused", await shows(org.getByText("Enter a full image address")));
-    await org.route("**/api/organizer/fetch-image", (route) => route.fulfill({ json: { type: "image/jpeg", image: fs.readFileSync("frontend/public/hero.jpg").toString("base64") } }));
+    await org.route("**/api/organizer/fetch-image", (route) => route.fulfill({ json: { type: "image/jpeg", image: fs.readFileSync("e2e/person.jpg").toString("base64") } }));
     await org.getByLabel("Link to an image").fill("https://images.example/artist.jpg");
     await org.getByRole("button", { name: "Use link" }).click();
     await org.getByLabel("Link to an image").and(org.locator("[value='']")).waitFor({ timeout: 45000 });
@@ -157,11 +157,11 @@ const fetchBytes = async (url) => Buffer.from(await (await fetch(url)).arrayBuff
 
     // --- Pictures that do not load
     let asked = 0;
-    await guest.route("**/image.png**", (route) => (++asked <= 1 ? route.abort() : route.fallback()));
+    await guest.route("**/image.jpg**", (route) => (++asked <= 1 ? route.abort() : route.fallback()));
     await go(guest, `/tickets/${vip}`);
     check("a picture that fails once is loaded again", await shows(guest.locator("[data-picture=ready]")), asked);
     await guest.unrouteAll();
-    await guest.route("**/image.png**", (route) => route.abort());
+    await guest.route("**/image.jpg**", (route) => route.abort());
     await go(guest, `/tickets/${vip}`);
     check("a picture that keeps failing becomes a readable ticket", (await shows(guest.locator("[data-picture=failed]"))) && (await shows(guest.getByText("Your ticket is not affected"))));
     await guest.screenshot({ path: OUT + "art-fallback.png" });

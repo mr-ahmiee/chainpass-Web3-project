@@ -70,7 +70,7 @@ const seconds = async (work) => {
     await f("Check-in opens").fill(local(day - 7200));
     await f("Ends").fill(local(day + 7200));
     await organizer.getByText("Pulse").click();
-    await f("Artist photo or poster").setInputFiles("frontend/public/hero.jpg");
+    await f("Artist photo or poster").setInputFiles("e2e/person.jpg");
     await organizer.getByRole("button", { name: "Change image" }).waitFor({ timeout: 60000 });
     await organizer.getByText("I own this image or have permission").click();
     await f("Ticket price").fill("10");

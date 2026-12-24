@@ -39,19 +39,36 @@ export function useTitle(title) {
   }, [title]);
 }
 
-export const Page = ({ title, intro, action, children }) => {
+/** A wide picture that fades into navy, behind white text */
+export const Backdrop = ({ src, position = "center", fade = "linear-gradient(90deg, rgba(7,16,29,.94) 0%, rgba(7,16,29,.72) 45%, rgba(7,16,29,.25) 100%)" }) => (
+  <Box position="absolute" inset={0} aria-hidden="true">
+    <Box as="img" src={src} alt="" w="100%" h="100%" objectFit="cover" objectPosition={position} display="block" />
+    <Box position="absolute" inset={0} bg={fade} />
+    <Box position="absolute" inset={0} bg="linear-gradient(180deg, transparent 55%, rgba(7,16,29,.75) 100%)" />
+  </Box>
+);
+
+/** band: a picture in /bands for the pages that customers visit */
+export const Page = ({ title, intro, action, band, children }) => {
   useTitle(title);
-  return (
-  <Box maxW="1160px" mx="auto" px={{ base: 4, md: 8 }} py={{ base: 8, md: 12 }}>
-    <Flex justify="space-between" align={{ md: "flex-end" }} direction={{ base: "column", md: "row" }} gap={4} mb={8}>
+  const inside = { maxW: "1160px", mx: "auto", px: { base: 4, md: 8 } };
+  const head = (
+    <Flex justify="space-between" align={{ md: "flex-end" }} direction={{ base: "column", md: "row" }} gap={4}>
       <Box>
-        <Heading as="h1" size="xl" overflowWrap="anywhere">{title}</Heading>
-        {intro && <Text mt={2} color="navy.500" maxW="65ch">{intro}</Text>}
+        <Heading as="h1" size={band ? "2xl" : "xl"} overflowWrap="anywhere">{title}</Heading>
+        {intro && <Text mt={band ? 3 : 2} fontSize={band ? "lg" : undefined} color={band ? "navy.50" : "navy.500"} maxW="65ch">{intro}</Text>}
       </Box>
       {action}
     </Flex>
-    {children}
-  </Box>
+  );
+  return (
+    <>
+      {band && <Box position="relative" bg="navy.900" color="white" overflow="hidden"><Backdrop src={`/bands/${band}.jpg`} /><Box position="relative" {...inside} pt={{ base: 16, md: 28 }} pb={{ base: 8, md: 12 }}>{head}</Box></Box>}
+      <Box {...inside} py={{ base: 8, md: 12 }}>
+        {!band && <Box mb={8}>{head}</Box>}
+        {children}
+      </Box>
+    </>
   );
 };
 
@@ -164,6 +181,39 @@ export function Availability({ left, supply, large }) {
   );
 }
 
+/** Days, hours and minutes until an event starts */
+export function Countdown({ until }) {
+  const [now, setNow] = useState(clock);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(clock()), 15000);
+    return () => clearInterval(timer);
+  }, []);
+  const left = until - now;
+  if (left <= 0) return null;
+  const parts = [[Math.floor(left / 86400), "days"], [Math.floor(left / 3600) % 24, "hours"], [Math.floor(left / 60) % 60, "min"]];
+  return (
+    <HStack spacing={2} role="timer" aria-label={`Starts in ${parts.map((p) => p.join(" ")).join(", ")}`}>
+      {parts.map(([value, unit]) => (
+        <Box key={unit} aria-hidden="true" minW="62px" textAlign="center" bg="rgba(10,23,40,.72)" border="1px solid" borderColor="whiteAlpha.300" borderRadius="12px" px={2} py={2} sx={{ backdropFilter: "blur(8px)" }}>
+          <Text fontSize="xl" fontWeight={800} lineHeight={1.1} color="white" sx={{ fontVariantNumeric: "tabular-nums" }}>{value}</Text>
+          <Text fontSize="xs" color="navy.100">{unit}</Text>
+        </Box>
+      ))}
+    </HStack>
+  );
+}
+
+/** Day and month in a small calendar tile */
+const DateTile = ({ at }) => {
+  const part = (options) => new Date(at * 1000).toLocaleDateString("en-GB", { timeZone: "Asia/Karachi", ...options });
+  return (
+    <Box position="absolute" top={3} right={3} bg="white" color="navy.900" borderRadius="12px" px={3} py={1.5} textAlign="center" lineHeight={1.1} boxShadow="0 8px 20px -8px rgba(0,0,0,.6)" aria-hidden="true">
+      <Text fontSize="xl" fontWeight={800}>{part({ day: "numeric" })}</Text>
+      <Text fontSize="xs" fontWeight={700} color="brand.600">{part({ month: "short" })}</Text>
+    </Box>
+  );
+};
+
 const TIER_STYLES = [
   { bg: "navy.100", color: "navy.700" },
   { bgGradient: "linear(to-r, #f7dc85, #e0a93a)", color: "#3d2700" },
@@ -180,11 +230,12 @@ export function FromPrice({ event }) {
 
 export function EventCard({ event, to, sample, footer }) {
   const body = (
-    <Stack as="article" h="100%" spacing={0} bg="white" border="1px solid" borderColor="navy.100" borderRadius="16px" overflow="hidden"
+    <Stack as="article" h="100%" spacing={0} bg="white" border="1px solid" borderColor="navy.100" borderRadius="20px" overflow="hidden" boxShadow="0 10px 30px -22px rgba(10,23,40,.6)"
       transition="transform .25s, border-color .25s, box-shadow .25s" sx={{ "& [data-art]": { transition: "transform .6s" } }}
       _hover={to ? { borderColor: "brand.400", boxShadow: "0 18px 40px -18px rgba(10,23,40,.45)", transform: "translateY(-4px)", "& [data-art]": { transform: "scale(1.06)" } } : undefined}>
       <Box overflow="hidden" position="relative">
-        <EventArt event={event} h="210px" data-art />
+        <EventArt event={event} h="240px" data-art />
+        {!sample && <DateTile at={event.startsAt} />}
         <HStack position="absolute" top={3} left={3}>
           {event.featured && <Pill bg="#ffd23f" color="#3d2700">★ Featured</Pill>}
           {event.category && <Pill bg="rgba(10,23,40,.78)" color="white">{event.category}</Pill>}
@@ -205,7 +256,7 @@ export function EventCard({ event, to, sample, footer }) {
       </Stack>
     </Stack>
   );
-  return to ? <Link as={RouterLink} to={to} _hover={{ textDecoration: "none" }} borderRadius="16px">{body}</Link> : body;
+  return to ? <Link as={RouterLink} to={to} _hover={{ textDecoration: "none" }} borderRadius="20px">{body}</Link> : body;
 }
 
 export const EmptyState = ({ title, children, action }) => (

@@ -23,11 +23,21 @@ const EVENTS = [
   { name: "Startup and AI Summit", category: "Business", artist: "Founders and engineers", venue: "Convention Hall", city: "Karachi", theme: "sunrise", days: 40, prices: [2, 5], supply: [90, 15], bought: [[0, 6], [1, 2]],
     about: "Short talks, a pitch contest and open tables where students meet founders." },
 ];
-// The one event on a mainnet, priced in CPC. Check-in opens soon after it is created, so buying a ticket and entering
-// can both be shown on the same day. Resale closes when check-in opens, so this event has none.
+// The events on a mainnet, priced in CPC. With checkInAfter, check-in opens soon after the event is created, so buying a
+// ticket and entering can both be shown on the same day. Resale closes when check-in opens, so those events have none.
 const MAINNET_EVENTS = [
   { name: "ChainPass Music Festival", category: "Festival", artist: "Student bands", venue: "Hill View Park", city: "Islamabad", theme: "aurora", days: 14, checkInAfter: 20 * 60, prices: [100], supply: [10], bought: [],
     about: "Eight bands from eight campuses on one stage, from sunset to late." },
+  { name: "Air University Concert Night", category: "University", artist: "Student bands", venue: "Main Campus Lawn", city: "Islamabad", theme: "campus", days: 45, checkInAfter: 20 * 60, prices: [100, 250, 500], supply: [100, 30, 10], bought: [],
+    about: "The big stage on the main lawn: five student bands, a full light show and the whole campus singing along. Gates open at sunset." },
+  { name: "Atif Aslam Tribute Night", category: "Concert", artist: "Sung by student artists", venue: "Open Air Theatre", city: "Lahore", theme: "stage", days: 30, prices: [150, 350, 700], supply: [120, 30, 10], bought: [],
+    about: "Two hours of Atif Aslam's best-known songs, performed by student singers with a live band. This is a tribute by fans. Atif Aslam does not perform and is not involved." },
+  { name: "Mehfil-e-Qawwali", category: "Qawwali", artist: "Rang Qawwal Ensemble", venue: "Heritage Courtyard", city: "Lahore", theme: "mehfil", days: 24, prices: [120, 300, 600], supply: [60, 15, 5], bought: [],
+    about: "Harmonium, tabla and classic kalaam under the lanterns. Floor seating on carpets, with the front rows kept for Platinum." },
+  { name: "Inter-University Cricket Final", category: "Sports", artist: "Falcons v Strikers", venue: "Cricket Ground", city: "Rawalpindi", theme: "stadium", days: 36, prices: [60, 150, 300], supply: [150, 40, 10], bought: [],
+    about: "Twenty overs under the floodlights for the student trophy. VIP seats are behind the bowler's arm." },
+  { name: "Drone and AI Expo 2027", category: "Business", artist: "Robotics, drones and AI", venue: "Convention Hall", city: "Karachi", theme: "nexus", days: 52, prices: [80, 200], supply: [120, 30], bought: [],
+    about: "A night drone show, two halls of student robots, live AI demonstrations and short talks from young engineers." },
 ];
 const NOTE = "This is a sample event for a student project. It is not a real event, and the people and places named are not involved.";
 

@@ -1,11 +1,12 @@
 const crypto = require("crypto");
 const path = require("path");
 const { Resvg, renderAsync } = require("@resvg/resvg-js");
+const jpeg = require("jpeg-js");
 const { serialOf } = require("./serial");
 const { THEMES, createRandom, linear, radial } = require("./themes");
 
 // Raise this when the design changes, so saved images are drawn again
-const VERSION = 2;
+const VERSION = 3;
 const TIERS = ["General", "VIP", "Platinum"];
 // How the organizer's image is drawn
 const LOOKS = ["photo", "duotone", "pop"];
@@ -233,11 +234,13 @@ function ticketSvg({ details, tier, ticketId, poster }) {
 // Drawing uses a whole processor core, so only two pictures are drawn at a time
 let running = 0;
 const queue = [];
+/** Returns a JPEG: with rendered scenes inside, a PNG would be about six times as large */
 async function render(svg, width) {
   if (running >= 2) await new Promise((resolve) => queue.push(resolve));
   running++;
   try {
-    return Buffer.from((await renderAsync(svg, { font: FONTS, fitTo: { mode: "width", value: width } })).asPng());
+    const { pixels, width: w, height: h } = await renderAsync(svg, { font: FONTS, fitTo: { mode: "width", value: width } });
+    return jpeg.encode({ data: pixels, width: w, height: h }, 88).data;
   } finally {
     running--;
     queue.shift()?.();

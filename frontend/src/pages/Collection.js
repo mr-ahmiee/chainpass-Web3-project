@@ -68,7 +68,7 @@ function Gallery() {
 
 export default function Collection() {
   return (
-    <Page title="Collection" intro="Every ChainPass ticket is an NFT with its own number and artwork.">
+    <Page band="collection" title="Collection" intro="Every ChainPass ticket is an NFT with its own number and artwork.">
       <Ready><Gallery /></Ready>
     </Page>
   );

@@ -14,7 +14,8 @@ An organizer adds one photo of the artist. ChainPass turns it into ticket artwor
 | Part | Tool | Cost |
 | --- | --- | --- |
 | Cutting out the artist | MediaPipe Selfie Segmentation (Apache-2.0), served by ChainPass | None |
-| Drawing | SVG templates and resvg on the server | None |
+| Drawing | SVG templates and resvg on the server, saved as JPEG with jpeg-js | None |
+| Theme scenes | Blender, on our own computer, once | None |
 | Fonts | Manrope, Bebas Neue, Playfair Display, Noto Naskh Arabic (open licence) | None |
 
 ![Examples: one image, different themes, styles, types and tickets](images/artwork-examples.jpg)
@@ -23,13 +24,13 @@ The person in these examples is from the project's own illustration.
 
 ## Is this AI image generation?
 
-Partly. AI separates the artist from the background. The background, light, patterns and lettering come from ChainPass's own drawing code. No model invents a new picture of the artist.
+Partly. AI separates the artist from the background. The backgrounds, light, patterns and lettering come from ChainPass's own scenes and drawing code. No model invents a new picture of the artist.
 
 That is deliberate. Services that generate pictures charge for them or limit free use, are slow, and can produce a wrong face. An organizer who wants a generated picture can make one in any tool they like and upload it here.
 
 ## Themes
 
-Twelve: Stage lights, Aurora, Sunrise, Mosaic, Pulse, Velvet, Mehfil, Nexus, Stadium, Comedy, Food street and Campus. All were drawn for ChainPass, so no stock pictures are used.
+Twelve: Stage lights, Aurora, Sunrise, Mosaic, Pulse, Velvet, Mehfil, Nexus, Stadium, Comedy, Food street and Campus. Eight are 3D scenes: Stage lights, Aurora, Mehfil, Nexus, Stadium, Comedy, Food street and Campus. We built them in Blender with `scripts/scenes`, without outside models or photos, and saved the results in `server/backdrops`. The server does not need Blender. Sunrise, Mosaic, Pulse and Velvet are drawn by code. No stock pictures are used.
 
 ## What is the same and what differs
 
@@ -38,7 +39,7 @@ For an event with 100 tickets, all share the artist image, theme, names, date an
 - Token ID, such as 1000124
 - Ticket number within the event, such as 00124
 - Serial, such as CP-RJTS-K19Y
-- Coloured light, sparkles and theme details
+- Coloured light, sparkles and a slightly different view of the scene
 - Seal, a small emblem drawn from its serial
 - Metadata
 

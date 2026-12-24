@@ -86,7 +86,7 @@ const ok = (condition, name) => { if (!condition) throw new Error(`Check failed:
   const metadata = await Promise.all(ids.map((id) => visitor(`/tickets/${id}`)));
   const serials = metadata.map((m) => m.attributes.find((a) => a.trait_type === "Serial").value);
   ok(new Set(serials).size === 3, `every NFT has its own serial: ${serials.join(", ")}`);
-  const pictures = await Promise.all(ids.map(async (id) => { const r = await fetch(`${site}/api/tickets/${id}/image.png?size=small`); return r.ok && r.headers.get("content-type") === "image/png" ? ethers.utils.sha256(new Uint8Array(await r.arrayBuffer())) : null; }));
+  const pictures = await Promise.all(ids.map(async (id) => { const r = await fetch(`${site}/api/tickets/${id}/image.jpg?size=small`); return r.ok && r.headers.get("content-type") === "image/jpeg" ? ethers.utils.sha256(new Uint8Array(await r.arrayBuffer())) : null; }));
   ok(pictures.every(Boolean) && new Set(pictures).size === 3, "every NFT has its own picture");
   if (!local) ok((await tickets.tokenURI(ids[0])) === `${site}/api/tickets/${ids[0]}`, "tokenURI points to this website");
 

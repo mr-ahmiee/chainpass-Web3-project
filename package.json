@@ -61,6 +61,7 @@
     "@vercel/functions": "4.0.7",
     "dotenv": "16.4.5",
     "ethers": "5.8.0",
+    "jpeg-js": "0.4.4",
     "pg": "8.23.1"
   },
   "engines": {

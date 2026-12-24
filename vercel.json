@@ -10,7 +10,7 @@
   "functions": {
     "api/index.js": {
       "maxDuration": 60,
-      "includeFiles": "node_modules/@expo-google-fonts/**/*.ttf"
+      "includeFiles": "{node_modules/@expo-google-fonts/**/*.ttf,server/backdrops/*.jpg}"
     }
   },
   "rewrites": [

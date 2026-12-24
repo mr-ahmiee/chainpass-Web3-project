@@ -1,5 +1,5 @@
 // Puts the sample events on the online website: npm run seed:online
-//   On a test network it also makes some sales. On a mainnet it adds one event and makes no sales, so every ticket there has a real buyer.
+//   On a test network it also makes some sales. On a mainnet it adds the MAINNET_EVENTS and makes no sales, so every ticket there has a real buyer.
 //   Organizer account: ORGANIZER_USERNAME and ORGANIZER_PASSWORD in .env. A random password is made the first time.
 //   Events are approved with the operator key from .env, the same wallet the admin page uses.
 //   Three throwaway wallets buy the tickets with test money. Run it again after a problem: it skips what is done.

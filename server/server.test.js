@@ -466,7 +466,7 @@ const picture = async (url, app = apps[0]) => {
   const data = Buffer.from(await response.arrayBuffer());
   return { status: response.status, type: response.headers.get("content-type"), origin: response.headers.get("access-control-allow-origin"), data, info: readImage(data) };
 };
-const jpeg = fs.readFileSync(path.join(ROOT, "frontend/public/hero.jpg"));
+const jpeg = fs.readFileSync(path.join(ROOT, "e2e/person.jpg"));
 
 test("every minted ticket has its own token URI, metadata and picture", async () => {
   const org = await organizerClient("art");
@@ -493,15 +493,15 @@ test("every minted ticket has its own token URI, metadata and picture", async ()
 
   const files = await Promise.all(all.map(async (m) => {
     // The picture itself is inside, because MetaMask can refuse a link to it
-    const ticket = new URL(m.external_url).pathname, small = await picture(`${ticket}/image.png?size=small`);
-    assert.equal(m.image, `data:image/png;base64,${small.data.toString("base64")}`);
-    return picture(`${ticket}/image.png`);
+    const ticket = new URL(m.external_url).pathname, small = await picture(`${ticket}/image.jpg?size=small`);
+    assert.equal(m.image, `data:image/jpeg;base64,${small.data.toString("base64")}`);
+    return picture(`${ticket}/image.jpg`);
   }));
-  for (const file of files) assert.deepEqual([file.status, file.type, file.info, file.origin], [200, "image/png", { type: "image/png", width: 1000, height: 1000 }, "*"]);
+  for (const file of files) assert.deepEqual([file.status, file.type, file.info, file.origin], [200, "image/jpeg", { type: "image/jpeg", width: 1000, height: 1000 }, "*"]);
   assert.equal(new Set(files.map((x) => sha256(x.data))).size, 4);
-  assert.equal((await picture(`/tickets/${ids[0]}/image.png?size=small`)).info.width, 500);
-  const head = await fetch(`${base()}/api/tickets/${ids[0]}/image.png`, { method: "HEAD" });
-  assert.deepEqual([head.status, head.headers.get("content-type"), (await head.arrayBuffer()).byteLength], [200, "image/png", 0]);
+  assert.equal((await picture(`/tickets/${ids[0]}/image.jpg?size=small`)).info.width, 500);
+  const head = await fetch(`${base()}/api/tickets/${ids[0]}/image.jpg`, { method: "HEAD" });
+  assert.deepEqual([head.status, head.headers.get("content-type"), (await head.arrayBuffer()).byteLength], [200, "image/jpeg", 0]);
   // The metadata must never carry something that opens the gate
   assert.doesNotMatch(JSON.stringify(all.map((m) => ({ ...m, image: null }))), /CHAINPASS2|0x[0-9a-f]{40}/i);
 });
@@ -509,7 +509,7 @@ test("every minted ticket has its own token URI, metadata and picture", async ()
 test("tickets that do not exist have no metadata or picture", async () => {
   const org = await organizerClient("ghost");
   const { id } = await liveEvent(org, { openCheckIn: false });
-  for (const ticket of [id * 1e6 + 1, 999 * 1e6 + 1, 5]) for (const url of [`/tickets/${ticket}`, `/tickets/${ticket}/image.png`])
+  for (const ticket of [id * 1e6 + 1, 999 * 1e6 + 1, 5]) for (const url of [`/tickets/${ticket}`, `/tickets/${ticket}/image.jpg`])
     assert.equal((await picture(url)).status, 404, url);
 });
 
@@ -518,7 +518,7 @@ test("metadata stays the same after resale while the owner changes", async () =>
   const { ahmed, sami } = wallets;
   const { id } = await liveEvent(org, { openCheckIn: false, body: { tiers: [VIP] }, buyers: [{ wallet: ahmed, tier: 1 }] });
   const ticketId = id * 1e6 + 1;
-  const read = async () => [await tickets.tokenURI(ticketId), (await client().get(`/tickets/${ticketId}`)).body, sha256((await picture(`/tickets/${ticketId}/image.png`)).data)];
+  const read = async () => [await tickets.tokenURI(ticketId), (await client().get(`/tickets/${ticketId}`)).body, sha256((await picture(`/tickets/${ticketId}/image.jpg`)).data)];
   const before = await read();
   // VIP costs 2.5 times General, so its limits are 12.5 to 37.5
   const signed = async (price) => {
@@ -549,9 +549,9 @@ test("an uploaded poster is checked, saved and drawn on the ticket", async () =>
   const plain = await liveEvent(org, { openCheckIn: false, buyers: [wallets.ahmed] });
   const withPoster = await liveEvent(org, { openCheckIn: false, body: { poster: body.poster }, buyers: [wallets.ahmed] });
   const banner = await picture(`/artwork/${withPoster.request.ref}`);
-  assert.deepEqual([banner.type, banner.info.width], ["image/png", 1200]);
+  assert.deepEqual([banner.type, banner.info.width], ["image/jpeg", 1200]);
   assert.equal((await picture(`/artwork/${plain.request.ref}`)).info.width, 1200);
-  assert.notEqual(sha256((await picture(`/tickets/${plain.id * 1e6 + 1}/image.png`)).data), sha256((await picture(`/tickets/${withPoster.id * 1e6 + 1}/image.png`)).data));
+  assert.notEqual(sha256((await picture(`/tickets/${plain.id * 1e6 + 1}/image.jpg`)).data), sha256((await picture(`/tickets/${withPoster.id * 1e6 + 1}/image.jpg`)).data));
   // The poster is part of the description whose hash is on the blockchain
   assert.match(JSON.stringify(withPoster.request.details), new RegExp(body.poster));
   assert.equal((await picture("/artwork/000000000000")).status, 404);
@@ -577,7 +577,7 @@ test("an artist image can be linked, restyled and cut out, and still differs on 
   const { id } = await liveEvent(org, { openCheckIn: false, body: { poster, cutout: true } });
   await wait(tickets.connect(wallets.sami).purchaseTickets(id, 0, 10));
   const ids = Array.from({ length: 10 }, (_, i) => id * 1e6 + i + 1);
-  const [files, metadata] = await Promise.all([Promise.all(ids.map((t) => picture(`/tickets/${t}/image.png?size=small`))), Promise.all(ids.map(async (t) => (await client().get(`/tickets/${t}`)).body))]);
+  const [files, metadata] = await Promise.all([Promise.all(ids.map((t) => picture(`/tickets/${t}/image.jpg?size=small`))), Promise.all(ids.map(async (t) => (await client().get(`/tickets/${t}`)).body))]);
   assert.equal(new Set(files.map((f) => sha256(f.data))).size, 10);
   const serials = metadata.map((m) => m.attributes.find((t) => t.trait_type === "Serial").value);
   assert.equal(new Set(serials).size, 10);
@@ -694,13 +694,13 @@ test("with an IPFS provider, metadata points to ipfs:// and each picture is uplo
     assert.equal(uploads[2].auth, "Bearer test-token");
     const sent = uploads[2].body.toString("latin1");
     assert.match(sent, /name="network"\r\n\r\npublic/);
-    assert.ok(uploads[2].body.includes((await picture(`/tickets/${id * 1e6 + 1}/image.png`)).data), "the uploaded file is the ticket picture");
+    assert.ok(uploads[2].body.includes((await picture(`/tickets/${id * 1e6 + 1}/image.jpg`)).data), "the uploaded file is the ticket picture");
     assert.notEqual((await metadata(2)).image, first.image);
     // A refused key is not retried, and the ticket still has a working picture
     answer = 401;
     const before = uploads.length, third = await metadata(3);
     assert.equal(uploads.length - before, 1);
-    assert.match(third.image, /^data:image\/png;base64,/);
+    assert.match(third.image, /^data:image\/jpeg;base64,/);
     assert.doesNotMatch(JSON.stringify([first, third]), /test-token/);
   } finally {
     app.closeAllConnections(); app.close(); provider.close();
@@ -710,13 +710,13 @@ test("with an IPFS provider, metadata points to ipfs:// and each picture is uplo
 test("pictures are drawn once, and redrawn if a file is lost", async () => {
   const org = await organizerClient("cache");
   const { id } = await liveEvent(org, { openCheckIn: false, buyers: [wallets.ahmed] });
-  const url = `/tickets/${id * 1e6 + 1}/image.png`;
+  const url = `/tickets/${id * 1e6 + 1}/image.jpg`;
   const count = () => fs.readdirSync(path.join(dir, "art")).length;
   const before = count();
   const same = await Promise.all(Array.from({ length: 12 }, () => picture(url)));
   assert.equal(new Set(same.map((p) => sha256(p.data))).size, 1);
   assert.equal(count(), before + 1);
-  fs.rmSync(path.join(dir, "art", `${sha256(same[0].data)}.png`));
+  fs.rmSync(path.join(dir, "art", `${sha256(same[0].data)}.jpg`));
   assert.equal(sha256((await picture(url)).data), sha256(same[0].data));
 });
 
