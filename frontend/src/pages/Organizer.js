@@ -96,7 +96,7 @@ function Dashboard({ session }) {
             <SimpleGrid columns={{ base: 1, sm: 2, lg: 3 }} spacing={6}>
               {live.map((r) => ({ ...r, event: events.find((e) => e.id === r.eventId) })).filter((r) => r.event).map(({ event, checkedIn }) => (
                 <EventCard key={event.id} event={event} to={`/organizer/events/${event.id}`}
-                  footer={<Text fontSize="sm" fontWeight={600} mt="auto" pt={2}>{event.sold} sold, {checkedIn} checked in</Text>} />
+                  footer={<Text fontSize="sm" fontWeight={600} mt="auto" pt={2}>{event.sold} sold, {checkedIn} checked in. Open to manage gate staff.</Text>} />
               ))}
             </SimpleGrid>
           )}
@@ -113,7 +113,7 @@ export default function Organizer() {
     session.reload();
   };
   return (
-    <Page title="Organizer" intro="Request events, follow sales and see where the money is."
+    <Page title="Organizer" intro="Request events, add your gate staff, follow sales and see where the money is."
       action={session.status === "ready" && (
         <HStack>
           <Button variant="ghost" onClick={signOut}>Sign out {session.data.username}</Button>

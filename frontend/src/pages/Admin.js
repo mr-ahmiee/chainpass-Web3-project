@@ -172,7 +172,7 @@ function Dashboard({ session }) {
         </SimpleGrid>
         <ServerWallet operator={data.operator} />
       </Box>
-      <PlatformWallet platform={data.platform} reload={reload} />
+      <PlatformWallet platform={data.platform} escrow={sum("escrow")} reload={reload} />
       <Box>
         <Heading as="h2" size="md" mb={4}>Waiting for approval</Heading>
         {pending.length ? <SimpleGrid columns={{ base: 1, lg: 2 }} spacing={6}>{pending.map((r) => <Request key={r.id} request={r} rules={rules} reload={reload} />)}</SimpleGrid>
@@ -209,7 +209,7 @@ function Dashboard({ session }) {
 
 export default function Admin() {
   return (
-    <Page title="ChainPass admin" intro="Approve events, manage gate staff, and settle or cancel events.">
+    <Page title="ChainPass admin" intro="Approve events, follow the money, and settle or cancel events.">
       <Ready><AdminOnly>{(session) => <Dashboard session={session} />}</AdminOnly></Ready>
     </Page>
   );

@@ -10,11 +10,11 @@ Run on 24 December 2026, Windows 10, Node 26, on local blockchains. Hardhat warn
 | Ticket type, quantity and token URI tests (`TicketTiers.js`) | `npm test` | 9 of 9 passed |
 | Admin wallet contract tests (`PlatformWallet.js`) | `npm test` | 3 of 3 passed |
 | Currency contract tests (`ChainPassCredit.js`) | `npm test` | 5 of 5 passed |
-| Server tests on SQLite | `npm run test:server` | 30 of 30 passed |
-| The same tests on PostgreSQL 17 | `npm run test:server:postgres` | 30 of 30 passed |
-| Browser flow | `npm run test:browser` | 57 of 57 passed |
-| Ticket artwork, three phone-sized browsers at once, and layout of 17 pages at 1280, 768 and 360 px | `npm run test:browser` | 98 of 98 passed |
-| All 155 browser tests against a stand-in for Vercel: two server copies, PostgreSQL, and a chain that says it is Polygon | `npm run test:browser:hosted` | 155 of 155 passed |
+| Server tests on SQLite | `npm run test:server` | 33 of 33 passed |
+| The same tests on PostgreSQL 17 | `npm run test:server:postgres` | 33 of 33 passed |
+| Browser flow | `npm run test:browser` | 71 of 71 passed |
+| Ticket artwork, three phone-sized browsers at once, and layout of 17 pages at 1280, 768 and 360 px | `npm run test:browser` | 97 of 97 passed |
+| All 169 browser tests against a stand-in for Vercel: two server copies, PostgreSQL, and a chain that says it is Polygon | `npm run test:browser:hosted` | 169 of 169 passed |
 | Website production build, warnings as errors | Part of the browser tests | Passed |
 
 The first two rows test the earlier ETH contracts, which ChainPass no longer deploys. They stay so that fixes C1 to C8 remain checked.
@@ -42,6 +42,9 @@ The first two rows test the earlier ETH contracts, which ChainPass no longer dep
 | 14 | Duplicate entry rejected | | Yes, 40 at once on two servers | Yes |
 | 15 | No network gives CANNOT VERIFY | | Yes | Yes, both connections |
 | 16 | Staff cannot admit guests to another event | | Yes | Yes |
+| 16a | Only the event's organizer adds and deletes gate staff, and a deleted code stops at once | | Yes | Yes |
+| 16b | A guest scanned out returns once; without an exit scan the ticket stays used | | Yes, 20 at once on two servers | Yes |
+| 16c | Tickets of an ended event open nothing and leave My tickets | | Yes | Yes |
 | 17 | Platform fee and rounding | Yes | | Yes |
 | 18 | Event cannot be settled twice | Yes | | Yes |
 
@@ -73,6 +76,7 @@ They use real Chrome, contracts and server. MetaMask is replaced by a stand-in w
 
 - The free Sepolia endpoint deletes sales records after a few days, which would have broken the sales history. A second endpoint now fills the gap.
 - An image that was too large broke the connection instead of showing a message.
+- Tickets were still let in after the event's end time, until the admin marked it completed. The gate now refuses them.
 - Adding gate staff to a newly approved event failed for up to three seconds.
 - A newly approved event appeared without its name at first.
 - An organizer who opened a new event's report directly could see "Event not found".

@@ -16,7 +16,7 @@
 
 Buying a ticket online usually means trusting a screenshot. You cannot tell whether it is real, whether it was sold to three other people, or how much the seller added on top.
 
-ChainPass makes every ticket an NFT. Anyone can check who owns it. It can only be resold inside the price limits the organizer set, and it opens the gate exactly once.
+ChainPass makes every ticket an NFT. Anyone can check who owns it. It can only be resold inside the price limits the organizer set, and it never lets in two people.
 
 It is our Web3 course project. It runs on Polygon mainnet. Tickets are paid in ChainPass Credit (CPC), our own currency, which is free to claim and has no cash value. Only the small network fees are real money, in POL.
 
@@ -29,7 +29,7 @@ It is our Web3 course project. It runs on Polygon mainnet. Tickets are paid in C
 | **Get your money back** | Payments stay in escrow until the event has happened. If it is cancelled, every owner can collect a refund |
 | **Enter** | Your wallet signs a QR code that works for three minutes and only once. A screenshot does not help anyone |
 | **Organize** | No crypto wallet needed. Upload a photo of the performer and get finished ticket artwork, free |
-| **Run the platform** | Approve events, manage gate staff, follow sales live and settle payouts from one protected dashboard |
+| **Run the platform** | Approve events, follow sales live and settle payouts from one protected dashboard |
 
 ## A look inside
 

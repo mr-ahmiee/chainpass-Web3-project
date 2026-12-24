@@ -20,6 +20,12 @@ CREATE TABLE IF NOT EXISTS redemptions (
   ticket_id INT PRIMARY KEY, event_id INT NOT NULL, staff_id INT NOT NULL REFERENCES staff(id),
   owner TEXT NOT NULL, scan_id TEXT NOT NULL, signature TEXT NOT NULL, at INT NOT NULL);
 CREATE INDEX IF NOT EXISTS redemptions_event ON redemptions(event_id);
+-- After the first entry a ticket goes out and in by turns: odd steps are exits, even steps are returns.
+-- Two gates that save the same step at once collide on the primary key, and no QR code counts twice.
+CREATE TABLE IF NOT EXISTS movements (
+  ticket_id INT NOT NULL, step INT NOT NULL, event_id INT NOT NULL, staff_id INT NOT NULL REFERENCES staff(id),
+  code TEXT NOT NULL UNIQUE, scan_id TEXT NOT NULL, at INT NOT NULL, PRIMARY KEY (ticket_id, step));
+CREATE INDEX IF NOT EXISTS movements_event ON movements(event_id);
 CREATE TABLE IF NOT EXISTS scans (id ID, event_id INT NOT NULL, staff_id INT NOT NULL, ticket_id INT, result TEXT NOT NULL, reason TEXT, at INT NOT NULL);
 CREATE INDEX IF NOT EXISTS scans_event ON scans(event_id);
 CREATE TABLE IF NOT EXISTS listings (

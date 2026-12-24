@@ -3,7 +3,7 @@ import { Box, Button, Progress, Stack, Text } from "@chakra-ui/react";
 import { QRCodeSVG } from "qrcode.react";
 import { useChainPass } from "../context/ChainPass";
 import { api } from "../lib/api";
-import { STATE, clock, errorMessage, formatDate } from "../lib/chain";
+import { STATE, errorMessage, formatDate } from "../lib/chain";
 import { QR_LIFETIME_SECONDS, createEntryCode } from "../lib/sign";
 import { Notice } from "./ui";
 
@@ -17,7 +17,8 @@ function LiveCode({ ticket }) {
   const [left, setLeft] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
-  const [checkedInAt, setCheckedInAt] = useState(null);
+  // Where the server last saw this ticket: { checkedInAt, outside, changedAt }. Known once a code is signed.
+  const [place, setPlace] = useState(null);
   const until = useRef(0);
 
   useEffect(() => {
@@ -27,11 +28,17 @@ function LiveCode({ ticket }) {
       setLeft(Math.max(0, seconds));
       if (seconds <= 0) setCode(null);
     }, 500);
-    const status = setInterval(
-      () => api.post("/entry-status", { code }).then((r) => r.checkedInAt && setCheckedInAt(r.checkedInAt), () => {}),
-      STATUS_EVERY_MS
-    );
+    let current = true;
+    const ask = () => api.post("/entry-status", { code }).then((r) => {
+      if (!current || !r.checkedInAt) return;
+      setPlace(r);
+      // Each code is good for one scan
+      if (r.scanned) setCode(null);
+    }, () => {});
+    ask();
+    const status = setInterval(ask, STATUS_EVERY_MS);
     return () => {
+      current = false;
       clearInterval(countdown);
       clearInterval(status);
     };
@@ -51,13 +58,16 @@ function LiveCode({ ticket }) {
     setBusy(false);
   };
 
-  if (checkedInAt) return <Notice status="success">Checked in {formatDate(checkedInAt)}. Enjoy the event.</Notice>;
+  const inside = place && !place.outside;
   if (!code) {
     return (
       <Stack spacing={4} align="flex-start">
+        {inside && <Notice status="success">Checked in {formatDate(place.changedAt)}. Enjoy the event.</Notice>}
+        {place?.outside && <Notice>You stepped out {formatDate(place.changedAt)}. Your ticket lets you back in once.</Notice>}
+        {inside && <Text fontWeight={600}>Going out for a while? Create a QR and have it scanned at the exit as you leave. Without that scan you can't come back in.</Text>}
         <Text>Your wallet will ask you to sign. This is not a transaction, so there is no network fee. The code works for {SHOWN_SECONDS / 60} minutes.</Text>
         {error && <Notice status="error">{error}</Notice>}
-        <Button size="lg" onClick={create} isLoading={busy} loadingText="Sign in your wallet">Create entry QR</Button>
+        <Button size="lg" onClick={create} isLoading={busy} loadingText="Sign in your wallet" variant={inside ? "outline" : "solid"}>{inside ? "Create exit QR" : "Create entry QR"}</Button>
       </Stack>
     );
   }
@@ -70,7 +80,8 @@ function LiveCode({ ticket }) {
         <Text textAlign="center" fontWeight={700}>Works for {Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")}</Text>
         <Progress value={(left / SHOWN_SECONDS) * 100} size="sm" borderRadius="full" mt={2} aria-label="Time left" />
       </Box>
-      <Text fontSize="sm" color="navy.500" textAlign="center">Show this to gate staff. Don't share it: the first scan uses your ticket.</Text>
+      {inside ? <Text fontWeight={700} textAlign="center">You are checked in. Show this at the exit before you step out, then create a new one to come back in.</Text>
+        : <Text fontSize="sm" color="navy.500" textAlign="center">Show this to gate staff. Don't share it: the first scan uses your ticket.</Text>}
       <Button variant="outline" onClick={create} isLoading={busy}>New code</Button>
     </Stack>
   );
@@ -79,7 +90,7 @@ function LiveCode({ ticket }) {
 /** The only code that opens the gate. It is signed on demand and never part of the NFT picture. */
 export default function EntryQr({ ticket, event }) {
   if (event.state === STATE.CANCELLED) return <Text color="navy.500">This event was cancelled, so there is no entry.</Text>;
-  if (event.state !== STATE.ACTIVE || clock() >= event.endsAt) return <Text color="navy.500">This event has ended.</Text>;
+  if (event.ended) return <Text color="navy.500">This event has ended, so this ticket no longer works.</Text>;
   if (!event.checkInOpen) return <Text color="navy.500">Your entry QR appears here when check-in opens, {formatDate(event.checkInAt)}.</Text>;
   return <LiveCode ticket={ticket} />;
 }

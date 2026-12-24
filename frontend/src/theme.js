@@ -28,7 +28,8 @@ const theme = extendTheme(
     },
     components: {
       Heading: { baseStyle: { letterSpacing: "-0.02em", color: "inherit" } },
-      Button: { baseStyle: { fontWeight: 700, borderRadius: "10px" } },
+      // Small buttons are taller on phones, so a thumb hits them
+      Button: { baseStyle: { fontWeight: 700, borderRadius: "10px" }, sizes: { sm: { h: { base: 10, md: 8 }, minW: { base: 10, md: 8 } }, xs: { h: { base: 8, md: 6 } } } },
       FormLabel: { baseStyle: { fontSize: "sm", fontWeight: 700 } },
     },
   },

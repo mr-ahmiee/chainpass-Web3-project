@@ -76,7 +76,8 @@ async function entryCode(wallet, ticketId, o = {}) {
   const signature = await wallet._signTypedData(domain, { TicketEntry: ["eventId", "ticketId", "nonce", "expiry"].map((name) => ({ name, type: "uint256" })) }, entry);
   return ["CHAINPASS2", 31337, tickets.address, entry.eventId, ticketId, entry.nonce, entry.expiry, signature].join("|");
 }
-const scan = (staff, code, scanId = crypto.randomUUID()) => staff.post("/gate/scan", { code, scanId }).then((r) => r.body);
+const scan = (staff, code, scanId = crypto.randomUUID(), direction = "in") => staff.post("/gate/scan", { code, scanId, direction }).then((r) => r.body);
+const leave = (staff, code, scanId) => scan(staff, code, scanId, "out");
 
 // Signs in from its own address, because sign-ins are limited per address
 let adminLogins = 0;
@@ -85,8 +86,8 @@ async function adminClient(app) {
   assert.equal((await c.post("/admin/login", ADMIN, { "x-real-ip": `10.1.0.${++adminLogins}` })).status, 200);
   return c;
 }
-async function staffClient(admin, eventId, app) {
-  const { body } = await admin.post(`/admin/events/${eventId}/staff`, { name: "Gate" });
+async function staffClient(organizer, eventId, app) {
+  const { body } = await organizer.post(`/organizer/events/${eventId}/staff`, { name: "Gate" });
   const c = client(app);
   assert.equal((await c.post("/gate/login", { code: body.code })).status, 200);
   return Object.assign(c, { code: body.code });
@@ -342,7 +343,7 @@ test("QR check-in: one valid entry, no transaction, and every bad code refused",
   const { ahmed, sami } = wallets;
   const { id } = await liveEvent(org, { buyers: [ahmed, ahmed, sami] });
   const other = await liveEvent(org, { openCheckIn: false, buyers: [ahmed] });
-  const staff = await staffClient(admin, id);
+  const staff = await staffClient(org, id);
   const [t1, t2, t3] = [1, 2, 3].map((n) => id * 1e6 + n);
   const block = await provider.getBlockNumber();
 
@@ -374,7 +375,7 @@ test("QR check-in: one valid entry, no transaction, and every bad code refused",
 test("40 scans at once on two servers admit one guest", async () => {
   const org = await organizerClient("race"), admin = await adminClient();
   const { id } = await liveEvent(org, { buyers: [wallets.ahmed] });
-  const gates = await Promise.all([staffClient(admin, id, apps[0]), staffClient(admin, id, apps[1])]);
+  const gates = await Promise.all([staffClient(org, id, apps[0]), staffClient(org, id, apps[1])]);
   const codes = await Promise.all(Array.from({ length: 40 }, () => entryCode(wallets.ahmed, id * 1e6 + 1)));
   const results = await Promise.all(codes.map((c, i) => scan(gates[i % 2], c)));
   assert.equal(results.filter((r) => r.result === "valid").length, 1);
@@ -384,7 +385,7 @@ test("40 scans at once on two servers admit one guest", async () => {
 test("a retry of the same scan is not a second entry", async () => {
   const org = await organizerClient("retry"), admin = await adminClient();
   const { id } = await liveEvent(org, { buyers: [wallets.ahmed] });
-  const staff = await staffClient(admin, id), otherGate = await staffClient(admin, id);
+  const staff = await staffClient(org, id), otherGate = await staffClient(org, id);
   const code = await entryCode(wallets.ahmed, id * 1e6 + 1), scanId = crypto.randomUUID();
   assert.equal((await scan(staff, code, scanId)).result, "valid");
   assert.equal((await scan(staff, code, scanId)).result, "valid");
@@ -395,7 +396,7 @@ test("a retry of the same scan is not a second entry", async () => {
 test("no blockchain connection gives unknown, never valid", async () => {
   const org = await organizerClient("offline"), admin = await adminClient();
   const { id } = await liveEvent(org, { buyers: [wallets.ahmed] });
-  const staff = await staffClient(admin, id);
+  const staff = await staffClient(org, id);
   const code = await entryCode(wallets.ahmed, id * 1e6 + 1);
   online = false;
   const result = await scan(staff, code);
@@ -409,24 +410,127 @@ test("staff can only scan, only for their event, until removed", async () => {
   const org = await organizerClient("staff"), admin = await adminClient();
   const { ahmed } = wallets;
   const a = await liveEvent(org, { buyers: [ahmed] }), b = await liveEvent(org, { buyers: [ahmed] });
-  const staff = await staffClient(admin, a.id);
+  const staff = await staffClient(org, a.id);
   assert.match((await scan(staff, await entryCode(ahmed, b.id * 1e6 + 1))).reason, /different event/);
   for (const url of ["/admin", "/organizer", `/admin/events/${a.id}/report`]) assert.equal((await staff.get(url)).status, 401);
   assert.equal((await staff.post("/organizer/requests", await requestBody())).status, 401);
-  assert.equal((await staff.post(`/admin/events/${a.id}/staff`, { name: "x" })).status, 401);
+  assert.equal((await staff.post(`/organizer/events/${a.id}/staff`, { name: "x" })).status, 401);
   assert.equal((await client().post("/gate/scan", { code: "x", scanId: crypto.randomUUID() })).status, 401);
   assert.equal((await client().post("/gate/login", { code: "AAAA-AAAA-AAAA-AAAA" })).status, 401);
-  const { body } = await admin.get(`/admin/events/${a.id}/staff`);
-  await admin.post(`/admin/staff/${body.staff[0].id}/remove`);
+  const { body } = await org.get(`/organizer/events/${a.id}/staff`);
+  await org.post(`/organizer/staff/${body.staff[0].id}/remove`);
   assert.equal((await staff.post("/gate/scan", { code: "x", scanId: crypto.randomUUID() })).status, 401);
   assert.equal((await client().post("/gate/login", { code: staff.code })).status, 401);
+});
+
+test("only the event's own organizer adds and deletes gate staff, and the admin only looks", async () => {
+  const org = await organizerClient("door"), other = await organizerClient("other-door"), admin = await adminClient();
+  const { id } = await liveEvent(org, { buyers: [wallets.ahmed] });
+  const first = await staffClient(org, id), second = await staffClient(org, id);
+  const [one] = (await org.get(`/organizer/events/${id}/staff`)).body.staff;
+
+  for (const c of [other, admin, client()]) {
+    const expected = c === other ? 404 : 401;
+    assert.equal((await c.get(`/organizer/events/${id}/staff`)).status, expected);
+    assert.equal((await c.get(`/organizer/events/${id}/scans`)).status, expected);
+    assert.equal((await c.post(`/organizer/events/${id}/staff`, { name: "x" })).status, expected);
+    assert.equal((await c.post(`/organizer/staff/${one.id}/remove`)).status, expected);
+  }
+  assert.deepEqual((await admin.get(`/admin/events/${id}/staff`)).body.staff.map((s) => s.name), ["Gate", "Gate"]);
+  assert.equal((await admin.post(`/admin/events/${id}/staff`, { name: "x" })).status, 404);
+  assert.equal((await admin.post(`/admin/staff/${one.id}/remove`)).status, 404);
+
+  // Deleting one person leaves the other working
+  assert.equal((await org.post(`/organizer/staff/${one.id}/remove`)).status, 200);
+  assert.equal((await org.post(`/organizer/staff/${one.id}/remove`)).status, 404);
+  assert.equal((await first.get("/gate")).status, 401);
+  assert.equal((await first.post("/gate/scan", { code: "x", scanId: crypto.randomUUID() })).status, 401);
+  assert.equal((await client().post("/gate/login", { code: first.code })).status, 401);
+  assert.equal((await scan(second, await entryCode(wallets.ahmed, id * 1e6 + 1))).result, "valid");
+  const { audit } = (await admin.get("/admin/audit")).body;
+  assert.deepEqual([audit[0].action, audit[0].actor, audit[0].eventId], ["remove gate staff", "door", id]);
+});
+
+test("a guest who is scanned out can come back once, and a ticket never has two people inside", async () => {
+  const org = await organizerClient("reentry");
+  const { ahmed, sami } = wallets;
+  const { id } = await liveEvent(org, { buyers: [ahmed, sami] });
+  const gates = await Promise.all([staffClient(org, id, apps[0]), staffClient(org, id, apps[1])]);
+  const [staff] = gates, ticket = id * 1e6 + 1;
+  const code = (w = ahmed, o) => entryCode(w, ticket, o);
+
+  assert.match((await leave(staff, await code())).reason, /not checked in/);
+  const entry = await code();
+  assert.equal((await scan(staff, entry)).result, "valid");
+  assert.equal((await scan(staff, await code())).result, "used", "a friend cannot enter while the guest is inside");
+  assert.match((await leave(staff, entry)).reason, /already scanned/, "the entry code is not an exit code");
+  assert.match((await leave(staff, await code(sami))).reason, /owner/);
+  assert.match((await leave(staff, await code(ahmed, { life: -1 }))).reason, /expired/);
+  assert.equal((await staff.get("/gate")).body.outside, 0);
+
+  const out = await code(), outScan = crypto.randomUUID();
+  assert.equal((await leave(staff, out, outScan)).result, "exit");
+  assert.equal((await leave(staff, out, outScan)).result, "exit", "a lost reply can be asked for again");
+  assert.match((await leave(staff, await code())).reason, /already marked as outside/);
+  assert.match((await scan(staff, out)).reason, /already scanned/, "a photo of the exit code does not open the gate");
+  assert.match((await scan(staff, entry)).reason, /already scanned/);
+  let { body: gate } = await staff.get("/gate");
+  assert.deepEqual([gate.checkedIn, gate.outside, gate.recent.map((r) => r.what)], [1, 1, ["out", "in"]]);
+  const spare = await code();
+  let { body: status } = await staff.post("/entry-status", { code: spare });
+  assert.deepEqual([status.outside, status.scanned], [true, false]);
+
+  // The guest and a friend try to come back at the same moment, at two gates
+  const codes = await Promise.all(Array.from({ length: 20 }, () => code()));
+  const results = await Promise.all(codes.map((c, i) => scan(gates[i % 2], c)));
+  assert.equal(results.filter((r) => r.result === "valid" && r.back).length, 1);
+  assert.equal(results.filter((r) => r.result === "used").length, 19);
+  ({ body: status } = await staff.post("/entry-status", { code: spare }));
+  assert.deepEqual([status.outside, status.checkedInAt > 0], [false, true]);
+  assert.deepEqual((await staff.post("/entry-status", { code: await code(sami) })).body, { checkedInAt: null });
+
+  // Out needs no blockchain, but coming in does
+  online = false;
+  assert.equal((await leave(staff, await code())).result, "exit");
+  const back = await code(), backScan = crypto.randomUUID();
+  const cut = await scan(staff, back, backScan);
+  online = true;
+  assert.equal(cut.result, "unknown");
+  assert.equal((await scan(staff, back, backScan)).back, true);
+  const { body: report } = await org.get(`/organizer/events/${id}/report`);
+  assert.deepEqual([report.checkedIn, report.outside], [1, 0]);
+});
+
+test("after the event ends its tickets open nothing, and their picture and details say so", async () => {
+  const org = await organizerClient("ending");
+  const { id, request } = await liveEvent(org, { buyers: [wallets.ahmed, wallets.ahmed] });
+  const staff = await staffClient(org, id), ticket = id * 1e6 + 1;
+  const status = async () => (await client().get(`/tickets/${ticket}`)).body;
+  const valid = await status(), url = `/api/tickets/${ticket}/image.jpg?size=small`;
+  const cacheOf = async (path) => { const r = await fetch(`http://127.0.0.1:${apps[0].address().port}${path}`); return [sha256(Buffer.from(await r.arrayBuffer())), r.headers.get("cache-control")]; };
+  const [before] = await cacheOf(url);
+  // Asked for too early, the address for ended events must not be kept anywhere
+  assert.equal((await cacheOf(`${url}&ended=1`))[1], "no-store");
+  assert.equal((await scan(staff, await entryCode(wallets.ahmed, ticket))).result, "valid");
+
+  await provider.send("evm_setNextBlockTimestamp", [request.terms.endsAt]);
+  await provider.send("evm_mine", []);
+  assert.match((await scan(staff, await entryCode(wallets.ahmed, ticket + 1))).reason, /has ended/);
+  const ended = await status(), read = (t) => t.attributes.find((a) => a.trait_type === "Status").value;
+  assert.deepEqual([read(valid), read(ended)], ["Valid", "Event ended"]);
+  assert.notEqual(ended.image, valid.image);
+  const [after, cache] = await cacheOf(`${url}&ended=1`);
+  assert.notEqual(after, before);
+  assert.match(cache, /max-age/);
+  // The NFT itself stays with its owner. No one can take it out of a wallet.
+  assert.equal(await tickets.ownerOf(ticket), wallets.ahmed.address);
 });
 
 test("before check-in, after resale and after cancellation", async () => {
   const org = await organizerClient("resale"), admin = await adminClient();
   const { ahmed, sami } = wallets;
   const { id, request } = await liveEvent(org, { openCheckIn: false, buyers: [ahmed, ahmed] });
-  const staff = await staffClient(admin, id), ticketId = id * 1e6 + 1;
+  const staff = await staffClient(org, id), ticketId = id * 1e6 + 1;
   assert.match((await scan(staff, await entryCode(ahmed, ticketId))).reason, /not opened/);
 
   const listing = { ticketId, price: "12000000", nonce: "0", expiry: (await now()) + DAY };

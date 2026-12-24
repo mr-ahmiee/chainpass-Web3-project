@@ -22,7 +22,7 @@ const CAMERA_ERRORS = {
   NotReadableError: "The camera is being used by another app. Close it, then try again.",
 };
 
-export default function QrCamera({ onScan, autoStart = false }) {
+export default function QrCamera({ onScan, autoStart = false, label = "Scan ticket" }) {
   const video = useRef(null);
   const canvas = useRef(document.createElement("canvas"));
   const file = useRef(null);
@@ -89,7 +89,7 @@ export default function QrCamera({ onScan, autoStart = false }) {
           <Text position="absolute" bottom={4} w="100%" textAlign="center" color="white" fontWeight={700}>Point at the ticket QR code</Text>
         </Box>
       ) : (
-        <Button w="100%" h="96px" fontSize="2xl" onClick={() => { setError(null); setState("on"); }}>Scan ticket</Button>
+        <Button w="100%" h="96px" fontSize="2xl" onClick={() => { setError(null); setState("on"); }}>{label}</Button>
       )}
       {error && <Box mt={4}><Notice status="warning">{error}</Notice></Box>}
       <HStack mt={4} justify="center">

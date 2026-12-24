@@ -33,13 +33,13 @@ export function EventTables({ report, error }) {
       <SalesChart purchases={purchases} />
       <Card>
         <Heading as="h2" size="md" mb={1}>Sold tickets</Heading>
-        <Text color="navy.500" mb={4}>{report.checkedIn} checked in. Entry records are kept by the ChainPass server, not on the blockchain.</Text>
+        <Text color="navy.500" mb={4}>{report.checkedIn} checked in{report.outside > 0 && `, ${report.outside} of them outside right now`}. Entry records are kept by the ChainPass server, not on the blockchain.</Text>
         {!tickets.length ? <Text color="navy.500">No tickets sold yet.</Text> : (
           <DataTable head={["Ticket", "Type", "Sold", "Owner", "Entry", "Purchase"]}>
             {tickets.map((t) => (
               <Tr key={t.id}>
                 <Td>#{ticketNumber(t.id)}</Td><Td>{TIERS[t.tier]}</Td><Td>{bought.has(t.id) && formatDate(bought.get(t.id).at)}</Td><Td>{t.owner ? <Address value={t.owner} /> : "Refunded"}</Td>
-                <Td>{t.checkedInAt ? `Checked in ${formatDate(t.checkedInAt)}` : "Not used"}</Td><Td><TxLink hash={bought.get(t.id)?.txHash} /></Td>
+                <Td>{t.checkedInAt ? `Checked in ${formatDate(t.checkedInAt)}${t.outside ? ", now outside" : ""}` : "Not used"}</Td><Td><TxLink hash={bought.get(t.id)?.txHash} /></Td>
               </Tr>
             ))}
           </DataTable>

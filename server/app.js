@@ -124,6 +124,7 @@ const EVENT_ACTIONS = {
 };
 // After this time an approval that never reached the blockchain can be tried again
 const APPROVAL_TIME = 300;
+const MAX_STAFF = 50;
 
 function createHandler(config, overrides = {}) {
   const db = overrides.db || openDatabase(config.database, config.databaseHome);
@@ -164,6 +165,14 @@ function createHandler(config, overrides = {}) {
     check(subject && subject === adminSubject(), "Sign in as the administrator.", 401);
     return config.admin.email;
   };
+  /** The organizer who asked for this event. Nobody else's event is ever found. */
+  const eventOwner = async (req, id) => {
+    const user = await organizer(req);
+    const owns = () => db.get("SELECT 1 AS yes FROM requests WHERE event_id = ? AND organizer_id = ?", Number(id), user.id);
+    if (!(await owns())) await linkedEvents(Number(id));
+    check(await owns(), "Event not found.", 404);
+    return user;
+  };
   const staff = async (req) => {
     const id = await sessions.subject(req, "staff");
     return (id && (await db.get("SELECT * FROM staff WHERE id = ? AND active = 1", Number(id)))) || fail(401, "Enter your staff code to continue.");
@@ -193,7 +202,7 @@ function createHandler(config, overrides = {}) {
   /** Everything needed to draw or describe a ticket that exists on the blockchain */
   async function mintedTicket(ticketId) {
     const eventId = Math.floor(ticketId / TICKETS_PER_EVENT);
-    const [event, owner] = await Promise.all([chain.event(eventId), chain.ownerOf(ticketId)]);
+    const [event, owner, now] = await Promise.all([chain.event(eventId), chain.ownerOf(ticketId), chain.now().catch(seconds)]);
     check(owner, "Ticket not found.", 404);
     const find = () => db.get("SELECT details, details_hash FROM requests WHERE event_id = ?", eventId);
     let row = await find();
@@ -203,8 +212,9 @@ function createHandler(config, overrides = {}) {
     }
     // Only the description that was approved on the blockchain may appear on a ticket
     check(row && row.details_hash === event.detailsHash, "Ticket not found.", 404);
-    return { ticketId, details: JSON.parse(row.details), tier: await chain.tierOf(ticketId), state: event.state };
+    return { ticketId, details: JSON.parse(row.details), tier: await chain.tierOf(ticketId), state: event.state, stamp: stampFor(event, now) };
   }
+  const stampFor = (event, now) => (event.state === STATE.CANCELLED ? "Event cancelled" : event.state > STATE.ACTIVE || now >= event.endsAt ? "Event ended" : null);
   const image = (picture, cache) => ({ picture, cache });
   // An approved ticket's picture never changes. s-maxage lets the host's network keep a copy, so it is drawn once.
   const LONG = "public, max-age=604800, s-maxage=604800";
@@ -234,17 +244,28 @@ function createHandler(config, overrides = {}) {
   const entryCounts = async () => new Map((await db.all("SELECT event_id, COUNT(*) AS n FROM redemptions GROUP BY event_id")).map((r) => [r.event_id, r.n]));
   const entryCount = async (eventId) => (await db.get("SELECT COUNT(*) AS n FROM redemptions WHERE event_id = ?", eventId)).n;
 
+  // Tickets whose last scan was at the exit
+  const outsideNow = async (eventId) => (await db.all("SELECT ticket_id FROM movements WHERE event_id = ? GROUP BY ticket_id HAVING MAX(step) % 2 = 1", eventId)).map((r) => r.ticket_id);
+
+  const staffList = async (eventId) => ({ staff: await db.all("SELECT id, name, created_at FROM staff WHERE event_id = ? AND active = 1 ORDER BY id", eventId) });
+  async function scanList(eventId) {
+    const rows = await db.all(`SELECT scans.id, staff.name, ticket_id, result, reason, at FROM scans JOIN staff ON staff.id = staff_id
+      WHERE scans.event_id = ? ORDER BY scans.id DESC LIMIT 200`, eventId);
+    return { scans: rows.map((r) => ({ id: r.id, staff: r.name, ticketId: r.ticket_id, result: r.result, reason: r.reason, at: r.at })) };
+  }
+
   async function report(eventId) {
-    const [tickets, complete, payment, redemptions] = await Promise.all([
-      chain.tickets(eventId), copyTrades(), db.get("SELECT method, note, at FROM organizer_payments WHERE event_id = ?", eventId), db.all("SELECT ticket_id, at FROM redemptions WHERE event_id = ?", eventId)]);
+    const [tickets, complete, payment, outside, redemptions] = await Promise.all([
+      chain.tickets(eventId), copyTrades(), db.get("SELECT method, note, at FROM organizer_payments WHERE event_id = ?", eventId), outsideNow(eventId), db.all("SELECT ticket_id, at FROM redemptions WHERE event_id = ?", eventId)]);
     const trades = (await db.all("SELECT * FROM trades WHERE event_id = ? ORDER BY block DESC, log_index DESC LIMIT 1000", eventId)).map(tradeView);
     const entries = new Map(redemptions.map((r) => [r.ticket_id, r.at]));
     return {
       checkedIn: entries.size,
+      outside: outside.length,
       organizerPayment: payment || null,
       tickets: tickets.map((t) => {
         const id = t.ticketId.toNumber();
-        return { id, tier: t.tier, owner: ethers.constants.AddressZero === t.owner ? null : t.owner, checkedInAt: entries.get(id) || null };
+        return { id, tier: t.tier, owner: ethers.constants.AddressZero === t.owner ? null : t.owner, checkedInAt: entries.get(id) || null, outside: outside.includes(id) };
       }),
       purchases: trades.filter((t) => !t.seller),
       resales: { complete, sales: trades.filter((t) => t.seller) },
@@ -271,11 +292,12 @@ function createHandler(config, overrides = {}) {
     // Ticket metadata and pictures. Public, and readable by wallets and marketplaces on other sites.
     "GET /api/tickets/:id": async (req, { id }) => {
       const ticket = await mintedTicket(Number(id));
-      return ticketMetadata({ ...ticket, image: await gallery.forWallets(ticket.details, ticket.tier, ticket.ticketId), publicUrl: config.publicUrl });
+      return ticketMetadata({ ...ticket, image: await gallery.forWallets(ticket.details, ticket.tier, ticket.ticketId, ticket.stamp), publicUrl: config.publicUrl });
     },
-    "GET /api/tickets/:id/image.jpg": async (req, { id, size }) => {
-      const { details, tier, ticketId } = await mintedTicket(Number(id));
-      return image(await gallery.ticket(details, tier, ticketId, size === "small"), LONG);
+    // The website adds "ended" to the address after an event, because copies of the earlier picture are kept for a week
+    "GET /api/tickets/:id/image.jpg": async (req, { id, size, ended }) => {
+      const { details, tier, ticketId, stamp } = await mintedTicket(Number(id));
+      return image(await gallery.ticket(details, tier, ticketId, size === "small", stamp), Boolean(stamp) === Boolean(ended) ? LONG : "no-store");
     },
     "GET /api/tickets/:id/history": async (req, { id }) => {
       const complete = await copyTrades();
@@ -359,12 +381,30 @@ function createHandler(config, overrides = {}) {
       await db.run("UPDATE requests SET payout_proof = 'Signed by the payout wallet' WHERE id = ?", row.id);
       return requestView(await requestRow(id));
     },
-    "GET /api/organizer/events/:id/report": async (req, { id }) => {
-      const user = await organizer(req);
-      const owns = () => db.get("SELECT 1 AS yes FROM requests WHERE event_id = ? AND organizer_id = ?", Number(id), user.id);
-      if (!(await owns())) await linkedEvents();
-      check(await owns(), "Event not found.", 404);
-      return report(Number(id));
+    "GET /api/organizer/events/:id/report": async (req, { id }) => (await eventOwner(req, id), report(Number(id))),
+    // Gate staff belong to the organizer, who runs the door. The admin can only look.
+    "GET /api/organizer/events/:id/staff": async (req, { id }) => (await eventOwner(req, id), staffList(Number(id))),
+    "GET /api/organizer/events/:id/scans": async (req, { id }) => (await eventOwner(req, id), scanList(Number(id))),
+    "POST /api/organizer/events/:id/staff": async (req, { id }, body) => {
+      const user = await eventOwner(req, id);
+      const eventId = Number(id);
+      const name = text(body.name, "Name", 60);
+      check((await staffList(eventId)).staff.length < MAX_STAFF, `An event can have up to ${MAX_STAFF} gate staff.`);
+      const code = createStaffCode();
+      await db.run("INSERT INTO staff (event_id, name, code_hash, created_at) VALUES (?, ?, ?, ?)", eventId, name, hashStaffCode(code), seconds());
+      await audit(user.username, "add gate staff", name, { eventId });
+      // Shown once. Only its hash is stored.
+      return { code };
+    },
+    // The row stays, switched off, because the scan record names who scanned. The code and every open session stop working at once.
+    "POST /api/organizer/staff/:id/remove": async (req, { id }) => {
+      await organizer(req);
+      const row = (await db.get("SELECT name, event_id FROM staff WHERE id = ? AND active = 1", Number(id))) || fail(404, "Staff member not found.");
+      const user = await eventOwner(req, row.event_id);
+      await db.run("UPDATE staff SET active = 0 WHERE id = ?", Number(id));
+      await db.run("DELETE FROM sessions WHERE kind = 'staff' AND subject = ?", String(Number(id)));
+      await audit(user.username, "remove gate staff", row.name, { eventId: row.event_id });
+      return {};
     },
 
     // The administrator: one account from the server's settings. There is no route that creates another.
@@ -497,32 +537,12 @@ function createHandler(config, overrides = {}) {
     },
     "GET /api/admin/events/:id/staff": async (req, { id }) => {
       await admin(req);
-      return { staff: await db.all("SELECT id, name, created_at FROM staff WHERE event_id = ? AND active = 1 ORDER BY id", Number(id)) };
-    },
-    "POST /api/admin/events/:id/staff": async (req, { id }, body) => {
-      const email = await admin(req);
-      const name = text(body.name, "Name", 60);
-      // Asks the contract directly, because a new event may not be in the cached list. Refuses unknown events.
-      await chain.event(Number(id));
-      const code = createStaffCode();
-      await db.run("INSERT INTO staff (event_id, name, code_hash, created_at) VALUES (?, ?, ?, ?)", Number(id), name, hashStaffCode(code), seconds());
-      await audit(email, "add gate staff", name, { eventId: Number(id) });
-      // Shown once. Only its hash is stored.
-      return { code };
-    },
-    "POST /api/admin/staff/:id/remove": async (req, { id }) => {
-      const email = await admin(req);
-      const row = (await db.get("UPDATE staff SET active = 0 WHERE id = ? RETURNING name, event_id", Number(id))) || fail(404, "Staff member not found.");
-      await db.run("DELETE FROM sessions WHERE kind = 'staff' AND subject = ?", String(Number(id)));
-      await audit(email, "remove gate staff", row.name, { eventId: row.event_id });
-      return {};
+      return staffList(Number(id));
     },
     "GET /api/admin/events/:id/report": async (req, { id }) => (await admin(req), report(Number(id))),
     "GET /api/admin/events/:id/scans": async (req, { id }) => {
       await admin(req);
-      const rows = await db.all(`SELECT scans.id, staff.name, ticket_id, result, reason, at FROM scans JOIN staff ON staff.id = staff_id
-        WHERE scans.event_id = ? ORDER BY scans.id DESC LIMIT 200`, Number(id));
-      return { scans: rows.map((r) => ({ id: r.id, staff: r.name, ticketId: r.ticket_id, result: r.result, reason: r.reason, at: r.at })) };
+      return scanList(Number(id));
     },
     "GET /api/admin/audit": async (req) => {
       await admin(req);
@@ -539,15 +559,20 @@ function createHandler(config, overrides = {}) {
     "POST /api/gate/logout": async (req, _, body, res) => (await sessions.end(req, res, "staff"), {}),
     "GET /api/gate": async (req) => {
       const row = await staff(req);
-      const [recent, checkedIn] = await Promise.all([
-        db.all("SELECT ticket_id, at, staff_id FROM redemptions WHERE event_id = ? ORDER BY at DESC, ticket_id DESC LIMIT 8", row.event_id), entryCount(row.event_id)]);
-      return { eventId: row.event_id, name: row.name, checkedIn, recent: recent.map((r) => ({ ticketId: r.ticket_id, at: r.at, mine: r.staff_id === row.id })) };
+      const [recent, checkedIn, outside] = await Promise.all([
+        db.all("SELECT id, ticket_id, result, reason, at, staff_id FROM scans WHERE event_id = ? AND result IN ('valid', 'exit') ORDER BY id DESC LIMIT 8", row.event_id),
+        entryCount(row.event_id), outsideNow(row.event_id)]);
+      return {
+        eventId: row.event_id, name: row.name, checkedIn, outside: outside.length,
+        recent: recent.map((r) => ({ id: r.id, ticketId: r.ticket_id, what: r.result === "exit" ? "out" : r.reason ? "back" : "in", at: r.at, mine: r.staff_id === row.id })),
+      };
     },
     "POST /api/gate/scan": async (req, _, body) => {
       const row = await staff(req);
       check(typeof body.code === "string" && body.code.length < 1000, "The QR code is missing.");
       check(/^[0-9a-f-]{16,64}$/i.test(body.scanId || ""), "The scan reference is missing.");
-      return gate.scan(body.code, body.scanId, row);
+      check(["in", "out", undefined].includes(body.direction), "Choose coming in or going out.");
+      return gate.scan(body.code, body.scanId, row, body.direction === "out");
     },
     "POST /api/entry-status": async (req, _, body) => gate.status(body.code),
 
@@ -613,7 +638,7 @@ function createHandler(config, overrides = {}) {
     if (/login|register/.test(pathname)) check(await addressLimit(req.ip), "Too many attempts. Wait 15 minutes and try again.", 429);
     await (checked ||= checkDatabase().catch((error) => { checked = null; throw error; }));
     const body = req.method === "POST" ? await readJson(req, pathname.endsWith("/posters") ? MAX_POSTER : 32768) : undefined;
-    return route.handler(req, { count: searchParams.get("count"), size: searchParams.get("size"), ...route.pattern.exec(pathname).groups }, body, res);
+    return route.handler(req, { count: searchParams.get("count"), size: searchParams.get("size"), ended: searchParams.get("ended"), ...route.pattern.exec(pathname).groups }, body, res);
   }
 
   async function handler(req, res) {

@@ -1,6 +1,7 @@
 import { Button, HStack, Heading, Stack, Text } from "@chakra-ui/react";
 import { Link, useParams } from "react-router-dom";
 import { EventTables, MoneyStats } from "../components/EventReport";
+import { GateStaff, Scans } from "../components/GateStaff";
 import OrganizerSignIn from "../components/OrganizerSignIn";
 import { Address, Card, EmptyState, Loading, Page, Ready, StageBadge } from "../components/ui";
 import { useEvent } from "../context/useEvent";
@@ -38,10 +39,12 @@ function View() {
         <Card>
           <HStack mb={3}><Heading as="h2" size="md">Status</Heading><StageBadge event={event} /></HStack>
           <Text>{nextStep(event, data.organizerPayment)}</Text>
-          <Text mt={2} fontSize="sm" color="navy.500">{event.paidByPlatform ? "ChainPass pays you directly, so you need no wallet." : <>Payout wallet: <Address value={event.payout} />.</>} To cancel the event or add gate staff, contact ChainPass.</Text>
+          <Text mt={2} fontSize="sm" color="navy.500">{event.paidByPlatform ? "ChainPass pays you directly, so you need no wallet." : <>Payout wallet: <Address value={event.payout} />.</>} To cancel the event, contact ChainPass.</Text>
         </Card>
         <MoneyStats event={event} />
+        <GateStaff eventId={event.id} />
         <EventTables report={data} error={error} />
+        <Scans role="organizer" eventId={event.id} />
       </Stack>
     </Page>
   );

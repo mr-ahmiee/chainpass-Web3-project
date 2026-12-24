@@ -312,8 +312,21 @@ export const Row = ({ label, children }) => (
   </Flex>
 );
 
+/** A table on wide screens. On a phone each row becomes a small card, with the column names beside the values. */
+const asCards = (head) => ({
+  "@media (max-width: 47.99em)": {
+    whiteSpace: "normal",
+    "& table, & tbody": { display: "block" },
+    "& thead": { position: "absolute", w: "1px", h: "1px", overflow: "hidden", clipPath: "inset(50%)" },
+    "& tr": { display: "block", bg: "navy.50", borderRadius: "12px", px: 3, py: 2, mb: 2.5 },
+    "& td": { display: "flex", justifyContent: "space-between", gap: 4, px: 0, py: 1, border: 0, textAlign: "right", overflowWrap: "anywhere", minW: "0 !important" },
+    "& td:empty": { display: "none" },
+    ...Object.fromEntries(head.map((name, i) => [`& td:nth-of-type(${i + 1})::before`, { content: `"${name}"`, color: "navy.500", fontWeight: 600, flexShrink: 0, textAlign: "left" }])),
+  },
+});
+
 export const DataTable = ({ head, children }) => (
-  <TableContainer tabIndex={0} maxH="420px" overflowY="auto">
+  <TableContainer tabIndex={0} maxH="420px" overflowY="auto" sx={asCards(head)}>
     <Table size="sm"><Thead><Tr>{head.map((h) => <Th key={h} textTransform="none" letterSpacing={0}>{h}</Th>)}</Tr></Thead><Tbody>{children}</Tbody></Table>
   </TableContainer>
 );

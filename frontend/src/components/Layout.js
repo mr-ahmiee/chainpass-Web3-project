@@ -16,6 +16,26 @@ const LINKS = [
   ["/events", "Events"], ["/resale", "Resale"], ["/tickets", "My tickets"], ["/collection", "Collection"], ["/organizer", "Organizer"], ["/gate", "Gate staff"],
 ];
 
+// For the bar at the bottom of phones. The menu at the top has every page.
+const TABS = [
+  ["/events", "Events", "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"],
+  ["/tickets", "Tickets", "M3 7h18v4a2 2 0 0 0 0 4v3H3v-3a2 2 0 0 0 0-4zM14 7v11"],
+  ["/resale", "Resale", "M4 9h14l-4-4M20 15H6l4 4"],
+  ["/organizer", "Organizer", "M4 20V10M10 20V4M16 20v-7M21 20H3"],
+  ["/gate", "Gate", "M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M8 12h8"],
+];
+
+const TabBar = () => (
+  <Flex as="nav" aria-label="Quick links" display={{ base: "flex", md: "none" }} position="fixed" bottom={0} left={0} right={0} zIndex={10} bg="navy.900" borderTop="1px solid" borderColor="whiteAlpha.300" pb="env(safe-area-inset-bottom)">
+    {TABS.map(([to, label, path]) => (
+      <Link key={to} as={NavLink} to={to} flex="1" minW={0} py={2} display="flex" flexDirection="column" alignItems="center" fontSize="xs" fontWeight={600} color="navy.200" _hover={{ textDecoration: "none" }} _activeLink={{ color: "brand.200" }}>
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={path} /></svg>
+        <Text as="span" mt={0.5}>{label}</Text>
+      </Link>
+    ))}
+  </Flex>
+);
+
 const NavItem = ({ to, children, ...props }) => (
   <Link as={NavLink} to={to} px={3} py={2} borderRadius="8px" fontWeight={600} fontSize="sm" color="navy.100"
     _hover={{ bg: "whiteAlpha.100", color: "white" }} _activeLink={{ color: "brand.200", bg: "whiteAlpha.100" }} {...props}>
@@ -63,9 +83,12 @@ export default function Layout({ children }) {
     <Flex direction="column" minH="100vh">
       <Link href="#main" position="absolute" left="-999px" _focus={{ left: 4, top: 2, zIndex: 30, bg: "white", p: 2 }}>Skip to content</Link>
       <Box bg="brand.700" color="white" textAlign="center" fontSize="xs" fontWeight={600} py={1.5} px={4}>
-        {CHAIN.testnet
-          ? `${CHAIN.name} test network. Payments use ${TOKEN.name}, test money with no real value.`
-          : `Live on ${CHAIN.name}. Tickets are paid in ${TOKEN.name} (${TOKEN.symbol}), which has no cash value. Network fees are paid in real ${CHAIN.coin}.`}
+        <Text display={{ base: "none", md: "block" }}>
+          {CHAIN.testnet
+            ? `${CHAIN.name} test network. Payments use ${TOKEN.name}, test money with no real value.`
+            : `Live on ${CHAIN.name}. Tickets are paid in ${TOKEN.name} (${TOKEN.symbol}), which has no cash value. Network fees are paid in real ${CHAIN.coin}.`}
+        </Text>
+        <Text display={{ md: "none" }}>{CHAIN.testnet ? `${CHAIN.name} test network. ${TOKEN.symbol} has no real value.` : `Live on ${CHAIN.name}. ${TOKEN.symbol} has no cash value, fees are in real ${CHAIN.coin}.`}</Text>
       </Box>
       <Box as="header" bg="rgba(10,23,40,.94)" color="white" borderBottom="1px solid" borderColor="whiteAlpha.200" position="sticky" top={0} zIndex={10} sx={{ backdropFilter: "blur(12px)" }}>
         <Flex maxW="1160px" mx="auto" px={{ base: 4, md: 8 }} h="64px" align="center" justify="space-between">
@@ -96,7 +119,8 @@ export default function Layout({ children }) {
       {serverDown && !loadError && <Banner>The ChainPass server is offline. Event details, resale and check-in are unavailable. Tickets and refunds still work.</Banner>}
       <Box as="main" id="main" flex="1">{children}</Box>
       <WalletHelp />
-      <Box as="footer" bg="navy.900" color="navy.200">
+      <TabBar />
+      <Box as="footer" bg="navy.900" color="navy.200" pb={{ base: "calc(60px + env(safe-area-inset-bottom))", md: 0 }}>
         <Container maxW="1160px" px={{ base: 4, md: 8 }} py={10}>
           <Flex justify="space-between" gap={8} direction={{ base: "column", md: "row" }}>
             <Box maxW="42ch">

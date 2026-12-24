@@ -160,8 +160,16 @@ function seal(r, x, y, size) {
     ${[1, 0.8, 0.6, 0.4].map((k) => `<path d="${ring(k)}" fill="none" stroke="url(#seal)" stroke-width="2.4"/>`).join("")}`;
 }
 
-/** ticketId is null for a preview */
-function ticketSvg({ details, tier, ticketId, poster }) {
+/** Greys the ticket out and prints a word across it, so nobody takes it for one that still works */
+const stamped = (text, clip) => {
+  const words = text.toUpperCase(), size = 88, width = widthOf(words, "Manrope", 800) * (size / 100) + 90;
+  return `<path d="${clip}" fill="#0b1220" opacity="0.62"/><g transform="rotate(-16 500 470)">
+    <rect x="${500 - width / 2}" y="395" width="${width}" height="150" rx="22" fill="#0b1220" fill-opacity="0.72" stroke="#f87171" stroke-width="9"/>
+    ${write(words, 500, 501, size, { fill: "#f87171", anchor: "middle" })}</g>`;
+};
+
+/** ticketId is null for a preview. stamp is printed across a ticket that no longer works. */
+function ticketSvg({ details, tier, ticketId, poster, stamp }) {
   const theme = THEMES[details.theme];
   const type = TIERS[tier];
   const number = ticketId ? String(ticketId % 1000000).padStart(5, "0") : "00000";
@@ -226,6 +234,7 @@ function ticketSvg({ details, tier, ticketId, poster }) {
   ${label("Serial", 280, 898)}${write(serial, 280, 933, 29)}
   ${label("Token ID", 580, 898)}${write(ticketId ? String(ticketId) : "Preview", 580, 933, 29)}
   ${write("Not for entry.", R, 912, 17, { weight: 600, fill: "#dfe7f3", anchor: "end" })}${write("Use your live QR.", R, 933, 17, { weight: 600, fill: "#dfe7f3", anchor: "end" })}
+  ${stamp ? stamped(stamp, outline(0)) : ""}
 </svg>`;
 }
 

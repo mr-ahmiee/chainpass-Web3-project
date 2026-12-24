@@ -8,11 +8,11 @@ import { Confirm } from "./ui";
 
 export function ticketStatus(event, listing) {
   if (event.state === STATE.CANCELLED) return ["Refund ready", "red"];
-  if (event.state !== STATE.ACTIVE || clock() >= event.endsAt) return ["Event ended", "gray"];
+  if (event.ended) return ["Event ended", "gray"];
   return listing ? ["On resale", "orange"] : ["Valid", "green"];
 }
 
-const canReport = (event) =>
+export const canReport = (event) =>
   (event.state === STATE.ACTIVE && clock() >= event.startsAt) ||
   (event.state === STATE.COMPLETED && clock() < event.completedAt + event.disputeWindow);
 

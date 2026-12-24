@@ -101,5 +101,6 @@ After the launch, on the real Polygon network:
 - First customer, from the MetaMask app on a real phone: claimed 1,000 CPC ([`0x269f2a59…6343b2`](https://polygonscan.com/tx/0x269f2a59017771ba74ae6891b0006c71a2a196e0529ce14ff9d621e3c16343b2), 0.0239 POL) and bought ticket 1000001 for 100 CPC ([`0xbbe265db…61bc51`](https://polygonscan.com/tx/0xbbe265dbd91b45993d4510f63fd230b046bac6ff6d71517fd9b494055061bc51), 0.0719 POL). Polygon shows that wallet as the owner, and its balance is 900 CPC
 
 - After the redesign and the new artwork: 30 server tests on SQLite and on PostgreSQL, and 155 browser checks on the local setup and on a stand-in for Vercel, all passed
+- After organizers got their own gate staff, guests could step out and return, and tickets ended with their event: 33 server tests on SQLite and on PostgreSQL, 168 browser checks on the local setup and 169 on the stand-in for Vercel, all passed
 
 Not tested yet: showing the picture of the NFT inside the MetaMask app, and scanning an entry QR code with real phone cameras on Polygon.

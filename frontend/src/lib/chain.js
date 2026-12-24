@@ -110,6 +110,8 @@ function toEvent(e, extraTiers, id, detailsText, featured) {
     paidToOrganizer: e.paidToOrganizer,
     paidToPlatform: e.paidToPlatform,
     refunded: e.refunded,
+    // Tickets of an ended event no longer work. Cancelled ones are waiting for a refund instead.
+    ended: [STATE.COMPLETED, STATE.DISPUTED, STATE.SETTLED].includes(e.state) || (e.state === STATE.ACTIVE && now >= e.endsAt),
     onSale: e.state === STATE.ACTIVE && now < e.endsAt,
     resaleOpen: e.state === STATE.ACTIVE && now < e.checkInAt && e.maxResalePrice.gt(0),
     checkInOpen: e.state === STATE.ACTIVE && now >= e.checkInAt,

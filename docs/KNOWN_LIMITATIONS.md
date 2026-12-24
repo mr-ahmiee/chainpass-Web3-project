@@ -28,7 +28,7 @@ No legal review has been done. Holding customer money, stablecoins, PKR payments
 - The cut-out finds people, not artists. Group photos and busy pictures can give rough edges. It was tested in Chrome on Windows only.
 - Display in real MetaMask and storage with a real IPFS provider are untested.
 - Metadata text always comes from the ChainPass server, even when pictures are on IPFS. See [storage setup](NFT_STORAGE_SETUP.md).
-- Wallets may keep an old picture or status. The contract does not announce metadata changes.
+- Wallets may keep an old picture or status. The contract does not announce metadata changes, so "Event ended" appears after the owner refreshes the NFT.
 - ChainPass relies on the organizer's word and the admin's review for image rights.
 - The contract is 2 bytes below the size limit, so new features need a second contract.
 - Platinum tickets need VIP tickets in the same event, and there are at most three types.
@@ -37,7 +37,8 @@ No legal review has been done. Holding customer money, stablecoins, PKR payments
 
 - Staff need a working connection. There is no offline check-in.
 - Check-in status is off-chain: see [QR verification design](QR_VERIFICATION_DESIGN.md).
-- A guest needs their wallet and a connection to make a QR.
+- A guest needs their wallet and a connection to make a QR, also to step out and come back.
+- After an exit scan, the gate cannot tell whether the same person returns. It only makes sure that one ticket is one person.
 - Smart contract wallets can buy tickets but cannot make an entry QR yet.
 - Phone cameras are untested. **Use a photo instead** is the backup, and camera access needs HTTPS.
 

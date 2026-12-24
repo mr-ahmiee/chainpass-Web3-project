@@ -158,7 +158,8 @@ function createChain(config) {
     async platformWallet() {
       if (!platform) return null;
       const [wallet, balance] = await read(() => Promise.all([platform.wallet(), token.balanceOf(platform.address)]));
-      return { address: platform.address, wallet, balance: balance.toString() };
+      const received = await read(() => token.balanceOf(wallet));
+      return { address: platform.address, wallet, balance: balance.toString(), walletBalance: received.toString() };
     },
     /** Sends a transaction and returns its hash without waiting for it to be mined */
     async act(name, args, target = contract) {

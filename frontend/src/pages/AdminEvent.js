@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { Box, Button, Flex, Heading, HStack, Input, Select, Stack, Td, Text, Tr } from "@chakra-ui/react";
+import { Box, Button, Flex, Heading, HStack, Input, Select, Stack, Text } from "@chakra-ui/react";
 import { Link, useParams } from "react-router-dom";
 import AdminOnly from "../components/AdminSignIn";
 import { EventTables, MoneyStats } from "../components/EventReport";
-import { Address, Card, Confirm, DataTable, EmptyState, Field, Notice, Page, Ready, StageBadge } from "../components/ui";
+import { GateStaffNames, Scans } from "../components/GateStaff";
+import { Address, Card, Confirm, EmptyState, Field, Notice, Page, Ready, StageBadge } from "../components/ui";
 import { useChainPass } from "../context/ChainPass";
 import { useEvent } from "../context/useEvent";
 import { useSession } from "../context/useSession";
@@ -146,88 +147,6 @@ function PayOrganizer({ event, payment, reload }) {
   );
 }
 
-function Staff({ eventId }) {
-  const { showError } = useChainPass();
-  const { data, error, reload } = useSession(`/admin/events/${eventId}/staff`);
-  const [name, setName] = useState("");
-  const [created, setCreated] = useState(null);
-  const [removing, setRemoving] = useState(null);
-
-  const add = async (e) => {
-    e.preventDefault();
-    try {
-      const { code } = await api.post(`/admin/events/${eventId}/staff`, { name });
-      setCreated({ name, code });
-      setName("");
-      reload();
-    } catch (err) {
-      showError("Staff not added", err);
-    }
-  };
-  const remove = async ({ id }) => {
-    try {
-      await api.post(`/admin/staff/${id}/remove`);
-      reload();
-    } catch (err) {
-      showError("Staff not removed", err);
-    }
-  };
-
-  return (
-    <Card>
-      <Heading as="h2" size="md">Gate staff</Heading>
-      <Text color="navy.500" mt={1} mb={5}>Each person gets a code that only lets them check in tickets for this event. They don't need a wallet.</Text>
-      <Flex as="form" onSubmit={add} gap={3} align="flex-end" maxW="520px">
-        <Field label="Staff name"><Input value={name} maxLength={60} onChange={(e) => setName(e.target.value)} autoComplete="off" /></Field>
-        <Button type="submit" flexShrink={0} isDisabled={!name.trim()}>Add staff</Button>
-      </Flex>
-      {created && (
-        <Box mt={5} bg="brand.50" borderRadius="10px" p={4}>
-          <Text>Code for {created.name}:</Text>
-          <Text fontFamily="mono" fontSize="xl" fontWeight={800} data-testid="staff-code">{created.code}</Text>
-          <Text fontSize="sm" mt={1}>Copy it now. It is not shown again. If it is lost, remove this person and add them again.</Text>
-        </Box>
-      )}
-      <Stack mt={5} spacing={2}>
-        {error && <Notice status="error">{error}</Notice>}
-        {data && !data.staff.length && <Text color="navy.500">No gate staff yet.</Text>}
-        {(data?.staff || []).map((s) => (
-          <Flex key={s.id} justify="space-between" align="center" bg="navy.50" borderRadius="10px" px={4} py={2}>
-            <Text>{s.name}</Text>
-            <Button size="sm" variant="ghost" colorScheme="red" onClick={() => setRemoving(s)}>Remove</Button>
-          </Flex>
-        ))}
-      </Stack>
-      {removing && (
-        <Confirm title="Remove gate staff?" confirm="Remove" danger onClose={() => setRemoving(null)} onConfirm={() => remove(removing)}>
-          {removing.name}'s code stops working at once.
-        </Confirm>
-      )}
-    </Card>
-  );
-}
-
-const RESULTS = { valid: "Valid", used: "Already used", invalid: "Invalid", unknown: "Cannot verify" };
-
-function Scans({ eventId }) {
-  const { data, error } = useSession(`/admin/events/${eventId}/scans`);
-  return (
-    <Card>
-      <Heading as="h2" size="md" mb={4}>Scan record</Heading>
-      {error && <Notice status="error">{error}</Notice>}
-      {data && (!data.scans.length ? <Text color="navy.500">No scans yet.</Text> : (
-        <DataTable head={["Time", "Ticket", "Result", "Staff", "Reason"]}>
-          {data.scans.map((s) => (
-            <Tr key={s.id}>
-              <Td>{formatDate(s.at)}</Td><Td>{s.ticketId ? `#${ticketNumber(s.ticketId)}` : ""}</Td><Td>{RESULTS[s.result]}</Td><Td>{s.staff}</Td><Td>{s.reason}</Td>
-            </Tr>
-          ))}
-        </DataTable>
-      ))}
-    </Card>
-  );
-}
-
 function View({ session }) {
   const { id } = useParams();
   const event = useEvent();
@@ -253,9 +172,9 @@ function View({ session }) {
       <MoneyStats event={event} />
       <PayOrganizer event={event} payment={data?.organizerPayment} reload={reload} />
       <Feature event={event} />
-      <Staff eventId={event.id} />
       <EventTables report={data} error={error} />
-      <Scans eventId={event.id} />
+      <GateStaffNames eventId={event.id} />
+      <Scans role="admin" eventId={event.id} />
     </Stack>
   );
 }

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Box, Center, Flex, Skeleton, Text } from "@chakra-ui/react";
-import { TIERS, eventIdOf, ticketNumber } from "../lib/chain";
+import { STATE, TIERS, eventIdOf, ticketNumber } from "../lib/chain";
 
 const RETRIES = 2;
 const RETRY_MS = 1500;
@@ -74,8 +74,10 @@ function PlainTicket({ event, tier, ticketId }) {
 /** The NFT picture of a sold ticket, the same one wallets read from the metadata */
 export function TicketArt({ ticketId, event, tier, large, ...props }) {
   const number = String(ticketNumber(ticketId)).padStart(5, "0");
+  // After the event the server prints that across the picture. A new address skips the copy the browser kept.
+  const query = [!large && "size=small", (event?.ended || event?.state === STATE.CANCELLED) && "ended=1"].filter(Boolean).join("&");
   return (
-    <Picture src={`/api/tickets/${ticketId}/image.jpg${large ? "" : "?size=small"}`} sx={{ aspectRatio: "1" }} borderRadius="16px" bg="navy.900"
+    <Picture src={`/api/tickets/${ticketId}/image.jpg${query && `?${query}`}`} sx={{ aspectRatio: "1" }} borderRadius="16px" bg="navy.900"
       alt={`${TIERS[tier]} ticket ${number} for ${event?.name || `event ${eventIdOf(ticketId)}`}`}
       fallback={<PlainTicket event={event} tier={tier} ticketId={ticketId} />} {...props} />
   );

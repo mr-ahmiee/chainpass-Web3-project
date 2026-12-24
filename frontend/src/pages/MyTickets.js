@@ -3,12 +3,12 @@ import { Box, Button, Flex, Heading, HStack, Link, SimpleGrid, Stack, Text } fro
 import { ethers } from "ethers";
 import { Link as RouterLink } from "react-router-dom";
 import { TicketArt } from "../components/Art";
-import TicketActions, { ticketStatus } from "../components/TicketActions";
+import TicketActions, { canReport, ticketStatus } from "../components/TicketActions";
 import { Card, EmptyState, Loading, Notice, Page, Pill, Price, Ready, TierPill } from "../components/ui";
 import { useChainPass } from "../context/ChainPass";
 import { useListings } from "../context/useListings";
 import { useTickets } from "../context/useTickets";
-import { STATE, clock, formatDate, sameAddress, ticketNumber, ticketsContract } from "../lib/chain";
+import { STATE, formatDate, sameAddress, ticketNumber, ticketsContract } from "../lib/chain";
 import { formatUsdt } from "../lib/money";
 
 const REFUND_BATCH = 40;
@@ -41,7 +41,7 @@ function Refunds({ tickets, find }) {
 function TicketCard({ ticket, event, listing, listingsKnown, reload }) {
   const [label, colorScheme] = ticketStatus(event, listing);
   const page = `/tickets/${ticket.id}`;
-  const entry = event.state === STATE.ACTIVE && clock() < event.endsAt;
+  const entry = event.state === STATE.ACTIVE && !event.ended;
   return (
     <Flex as="article" data-ticket={ticket.id} bg="white" border="1px solid" borderColor="navy.100" borderRadius="20px" overflow="hidden" direction="column"
       transition="box-shadow .2s" _hover={{ boxShadow: "lg" }}>
@@ -59,8 +59,8 @@ function TicketCard({ ticket, event, listing, listingsKnown, reload }) {
           <Button as={RouterLink} to={page} variant={entry ? "solid" : "outline"}>{entry ? "View QR" : "View ticket"}</Button>
           <TicketActions {...{ ticket, event, listing, listingsKnown, reload }} />
         </HStack>
-        {event.state === STATE.ACTIVE && !event.checkInOpen && <Text fontSize="xs" color="navy.500">The entry QR opens with check-in, {formatDate(event.checkInAt)}.</Text>}
-        {event.state < STATE.CANCELLED && <Text fontSize="xs" color="navy.500">Refund if cancelled: {formatUsdt(ticket.refundValue)}</Text>}
+        {entry && !event.checkInOpen && <Text fontSize="xs" color="navy.500">The entry QR opens with check-in, {formatDate(event.checkInAt)}.</Text>}
+        {entry && <Text fontSize="xs" color="navy.500">Refund if cancelled: {formatUsdt(ticket.refundValue)}</Text>}
       </Stack>
     </Flex>
   );
@@ -75,24 +75,34 @@ function Tickets() {
 
   const find = (id) => events.find((e) => e.id === id);
   const listingOf = (t) => (listings || []).find((l) => l.ticketId === t.id);
-  const ended = (t) => find(t.eventId).state !== STATE.ACTIVE;
-  const mine = tickets
+  const all = tickets
     .filter((t) => sameAddress(t.owner, account) && find(t.eventId))
-    .sort((a, b) => ended(a) - ended(b) || find(a.eventId).startsAt - find(b.eventId).startsAt || a.id - b.id);
+    .sort((a, b) => find(a.eventId).startsAt - find(b.eventId).startsAt || a.id - b.id);
+  // Tickets of ended events are gone from here. One stays reachable for as long as its owner can still report a problem.
+  const mine = all.filter((t) => !find(t.eventId).ended);
+  const reportable = all.filter((t) => find(t.eventId).ended && canReport(find(t.eventId)));
+  const grid = (list) => (
+    <SimpleGrid columns={{ base: 1, md: 2, lg: 3 }} spacing={6}>
+      {list.map((t) => (
+        <TicketCard key={t.id} ticket={t} event={find(t.eventId)} listing={listingOf(t)} listingsKnown={Boolean(listings) && !listingError} reload={reload} />
+      ))}
+    </SimpleGrid>
+  );
   return (
     <>
       <Refunds tickets={mine} find={find} />
       {listingError && <Box mb={6}><Notice status="warning">Resale listings could not be loaded. {listingError}</Notice></Box>}
-      {mine.length ? (
-        <SimpleGrid columns={{ base: 1, md: 2, lg: 3 }} spacing={6}>
-          {mine.map((t) => (
-            <TicketCard key={t.id} ticket={t} event={find(t.eventId)} listing={listingOf(t)} listingsKnown={Boolean(listings) && !listingError} reload={reload} />
-          ))}
-        </SimpleGrid>
-      ) : (
+      {mine.length ? grid(mine) : (
         <EmptyState title="No tickets yet" action={<Button as={RouterLink} to="/events">Browse events</Button>}>
-          Tickets you buy with this wallet appear here.
+          Tickets you buy with this wallet appear here, until their event ends.
         </EmptyState>
+      )}
+      {reportable.length > 0 && (
+        <Box mt={12}>
+          <Heading as="h2" size="md">Just ended</Heading>
+          <Text color="navy.500" mt={1} mb={5}>These tickets no longer work. They disappear from here when the time for problem reports is over.</Text>
+          {grid(reportable)}
+        </Box>
       )}
     </>
   );

@@ -83,16 +83,20 @@ const balance = async (a) => {
     await dialog.getByRole("button", { name: "List for resale" }).click();
     await p.getByRole("button", { name: "Remove from resale" }).waitFor();
   };
-  const qr = async (p, id, file) => {
-    await go(p, "/tickets");
-    await p.locator(`[data-ticket='${id}']`).getByRole("link", { name: "View QR" }).click();
-    await p.getByRole("button", { name: "Create entry QR" }).click();
+  const showQr = async (p, button, file) => {
+    await p.getByRole("button", { name: button }).click();
     await p.getByTestId("entry-qr").waitFor();
     await p.getByTestId("entry-qr").screenshot({ path: OUT + file });
   };
+  const qr = async (p, id, file) => {
+    await go(p, "/tickets");
+    await p.locator(`[data-ticket='${id}']`).getByRole("link", { name: "View QR" }).click();
+    await showQr(p, "Create entry QR", file);
+  };
   const result = (p) => p.locator("[data-result]");
-  const scanPhoto = async (file) => {
+  const scanPhoto = async (file, direction = "Coming in") => {
     await go(staff, "/gate");
+    await staff.getByRole("button", { name: direction }).click();
     await staff.getByLabel("Photo of a QR code").setInputFiles(OUT + file);
     await result(staff).waitFor({ timeout: 30000 });
     return [await result(staff).getAttribute("data-result"), await result(staff).innerText()];
@@ -252,13 +256,31 @@ const balance = async (a) => {
 
     // --- Gate staff
     await go(admin, "/admin/events/1");
-    await admin.getByLabel("Staff name").fill("Gate A");
-    await admin.getByRole("button", { name: "Add staff" }).click();
-    const code = await admin.getByTestId("staff-code").innerText();
+    check("the admin sees gate staff but cannot add them", (await shows(admin.getByText("The organizer adds and deletes"))) && (await admin.getByRole("button", { name: "Add staff" }).count()) === 0);
+    await org.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+    await go(org, "/organizer/events/1");
+    const addStaff = async (name) => {
+      await org.getByLabel("Staff name").fill(name);
+      await org.getByRole("button", { name: "Add staff" }).click();
+      await org.getByRole("status").getByText(name).waitFor();
+      return org.getByTestId("staff-code").innerText();
+    };
+    const wrongCode = await addStaff("Wrong person");
+    const code = await addStaff("Gate A");
+    await org.getByRole("button", { name: "Copy code" }).click();
+    check("the organizer copies the new staff code", (await shows(org.getByRole("button", { name: "Copied" }))) && (await org.evaluate(() => navigator.clipboard.readText())) === code);
+    await org.screenshot({ path: OUT + "organizer-staff.png", fullPage: true });
+    await org.getByRole("button", { name: "Delete Wrong person" }).click();
+    await org.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
+    await org.getByRole("button", { name: "Delete Wrong person" }).waitFor({ state: "detached" });
+    check("deleting one person keeps the other", await org.getByRole("button", { name: "Delete Gate A" }).isVisible());
     await go(staff, "/gate");
     await staff.getByLabel("Staff code").fill("AAAA-BBBB-CCCC-DDDD");
     await staff.getByRole("button", { name: "Start checking tickets" }).click();
     check("a wrong staff code is refused", await shows(staff.getByText("That staff code is not valid.")));
+    await staff.getByLabel("Staff code").fill(wrongCode);
+    await staff.getByRole("button", { name: "Start checking tickets" }).click();
+    check("the code of a deleted person is refused", await shows(staff.getByText("That staff code is not valid.")));
     await staff.getByLabel("Staff code").fill(code);
     await staff.getByRole("button", { name: "Start checking tickets" }).click();
     check("staff sign in with a code and no wallet", await shows(staff.getByText("Signed in as Gate A")));
@@ -290,10 +312,29 @@ const balance = async (a) => {
     check("QR and scanning created no block", (await rpc("eth_blockNumber")) === block);
     await cb.close();
 
+    // --- Stepping out and coming back
+    await showQr(bob, "Create exit QR", "qr-out.png");
+    check("the guest is told to show the exit QR", await shows(bob.getByText("Show this at the exit")));
+    let r = await scanPhoto("qr-out.png", "Going out");
+    check("the exit scan is saved", r[0] === "exit", r.join());
+    await staff.screenshot({ path: OUT + "gate-exit.png", fullPage: true });
+    check("the guest's phone shows they stepped out", await shows(bob.getByText("You stepped out")));
+    r = await scanPhoto("qr-out.png");
+    check("a photo of the exit QR does not let anyone in", r[0] === "invalid" && /already scanned/.test(r[1]), r.join());
+    await showQr(bob, "Create entry QR", "qr-back.png");
+    r = await scanPhoto("qr-back.png");
+    check("the guest comes back in", r[0] === "valid" && /Welcome back/.test(r[1]), r.join());
+    await showQr(bob, "Create exit QR", "qr-friend.png");
+    r = await scanPhoto("qr-friend.png");
+    check("a friend cannot enter while the guest is inside", r[0] === "used", r.join());
+    await go(staff, "/gate");
+    await staff.getByTestId("inside").waitFor();
+    check("the gate counts who is inside", (await staff.getByTestId("inside").innerText()) === "1" && (await staff.getByTestId("outside").innerText()) === "0");
+
     // --- Failures at the gate
     await qr(alice, 1000002, "qr-alice.png");
     await fetch(PROXY + "/off");
-    let r = await scanPhoto("qr-alice.png");
+    r = await scanPhoto("qr-alice.png");
     check("server cannot reach the blockchain: CANNOT VERIFY", r[0] === "unknown", r.join());
     await staff.screenshot({ path: OUT + "gate-unknown.png", fullPage: true });
     await fetch(PROXY + "/on");
@@ -348,6 +389,9 @@ const balance = async (a) => {
       (await admin.getByRole("button", { name: "Settle and pay out" }).count()) === 0,
     );
     await go(bob, "/tickets");
+    check("an ended ticket is set apart and has no QR", (await shows(bob.getByRole("heading", { name: "Just ended" }))) && (await bob.getByRole("link", { name: "View QR" }).count()) === 0);
+    await bob.locator("[data-ticket='1000001'] [data-picture=ready]").waitFor();
+    await bob.screenshot({ path: OUT + "tickets-ended.png", fullPage: true });
     await bob.getByRole("button", { name: "Report a problem" }).click();
     await bob.getByLabel("What went wrong?").fill("The sound failed for an hour.");
     await bob.getByRole("button", { name: "Sign and send" }).click();
@@ -381,15 +425,22 @@ const balance = async (a) => {
       (await org.getByRole("button", { name: /withdraw|settle|pay out/i }).count()) === 0,
     );
     await org.screenshot({ path: OUT + "organizer-event.png", fullPage: true });
-    await admin.getByRole("button", { name: "Remove" }).click();
-    await admin.getByRole("alertdialog").getByRole("button", { name: "Remove" }).click();
-    await admin.getByText("No gate staff yet.").waitFor();
+    await go(bob, "/tickets");
+    await bob.getByText("No tickets yet").waitFor();
+    check("tickets of an ended event are gone from My tickets", (await bob.locator("[data-ticket]").count()) === 0);
+    await go(bob, "/collection");
+    await bob.getByRole("heading", { level: 1 }).waitFor();
+    await bob.waitForTimeout(1500);
+    check("and from the collection", (await bob.locator("[data-ticket='1000001']").count()) === 0);
+    await org.getByRole("button", { name: "Delete Gate A" }).click();
+    await org.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
+    await org.getByText("No gate staff yet.").waitFor();
     await go(staff, "/gate");
-    check("removed staff are signed out", await shows(staff.getByLabel("Staff code")));
+    check("deleted staff are signed out", await shows(staff.getByLabel("Staff code")));
 
     // --- Server offline
     await alice.route("**/api/**", (route) => route.abort());
-    await go(alice, "/tickets");
+    await go(alice, "/tickets/1000002");
     check("tickets still load without the server", await shows(alice.locator("[data-ticket='1000002']")));
     check("the page says the server is offline", await shows(alice.getByText("server is offline")));
   } catch (e) {

@@ -6,7 +6,7 @@ import { EmptyState, Notice, Page, Ready, TierPill } from "../components/ui";
 import { isHidden } from "../config";
 import { useChainPass } from "../context/ChainPass";
 import { useTickets } from "../context/useTickets";
-import { TIERS, ticketNumber } from "../lib/chain";
+import { STATE, TIERS, ticketNumber } from "../lib/chain";
 
 const STEP = 24;
 
@@ -17,7 +17,8 @@ function Gallery() {
   const [eventId, setEventId] = useState("all");
   const [tier, setTier] = useState("all");
   const [shown, setShown] = useState(STEP);
-  const withTickets = events.filter((e) => e.sold > 0 && !isHidden(e.id));
+  // Tickets leave the collection when their event ends
+  const withTickets = events.filter((e) => e.sold > 0 && !e.ended && e.state !== STATE.CANCELLED && !isHidden(e.id));
   const { tickets, error } = useTickets(withTickets.map((e) => e.id));
   if (error && !tickets) return <Notice status="error">{error}</Notice>;
 

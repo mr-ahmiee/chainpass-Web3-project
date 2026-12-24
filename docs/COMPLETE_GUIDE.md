@@ -22,7 +22,7 @@ ChainPass sells event tickets as NFTs. A ticket belongs to the buyer's wallet, c
 | --- | --- | --- | --- |
 | Customer | `/events`, `/tickets`, `/resale` | Yes, MetaMask | Buy up to 10 tickets at once, resell, make an entry QR code, collect refunds |
 | Organizer | `/organizer` | No | Request events, turn a photo into ticket artwork, follow sales, resales and check-ins |
-| Admin | `/admin` | No, email and password | Approve events, add gate staff, settle or cancel, feature events, change the admin wallet |
+| Admin | `/admin` | No, email and password | Approve events, settle or cancel, feature events, change the admin wallet |
 | Gate staff | `/gate` | No, a code | Scan tickets for one event |
 
 A ticket's life:
@@ -127,14 +127,14 @@ After you restart terminal 1, everything on the local blockchain is gone. Run `n
 3. Set prices, quantities and resale limits. Add VIP and Platinum if you like.
 4. Choose how you are paid: directly by ChainPass, which needs no wallet, or to your own wallet.
 5. **Send for approval**.
+6. After approval, open the event on `/organizer`. Under **Gate staff**, add each person, press **Copy code** and send it to them. **Delete** stops a person's access at once.
 
 ### Admin
 
 1. `/admin` > sign in.
 2. Check the request and its artwork > **Approve**. If the organizer gave a wallet address, confirm it first.
-3. Open the event to add gate staff. Each code is shown once.
-4. After the event: **Mark completed**, wait for the report period, then **Settle and pay out**.
-5. For an organizer without a wallet: **Send to my wallet** on the admin page, pay the organizer, then write it down under **Pay the organizer**.
+3. After the event: **Mark completed**, wait for the report period, then **Settle and pay out**.
+4. For an organizer without a wallet: **Send to my wallet** on the admin page, pay the organizer, then write it down under **Pay the organizer**.
 
 ### Customer
 
@@ -145,16 +145,17 @@ After you restart terminal 1, everything on the local blockchain is gone. Run `n
 
 ### Gate staff
 
-`/gate` > enter the code > **Scan ticket**.
+`/gate` > enter the code > **Coming in** > **Scan ticket**. When a guest steps out and wants to return, choose **Going out** and scan the exit QR from their ticket page.
 
 | Screen | Meaning |
 | --- | --- |
 | VALID | Let them in |
-| ALREADY USED | This ticket was scanned before. Do not let them in |
+| WENT OUT | The exit is saved. This ticket can come back in once |
+| ALREADY USED | This ticket is already inside. Do not let them in |
 | INVALID | Wrong event, expired code, or not the current owner. Ask for a new code |
 | CANNOT VERIFY | No connection. The ticket was not checked. Try again |
 
-Resale closes when check-in opens, so a used ticket can never be sold.
+Resale closes when check-in opens, so a used ticket can never be sold. When the event ends, its tickets stop working and leave My tickets.
 
 ## 5. Put your own copy online
 

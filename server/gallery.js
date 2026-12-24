@@ -28,7 +28,7 @@ function createGallery({ storage }) {
   };
   // The hash of the approved description is in every key, so a picture can never belong to another event
   const base = (details) => `v${VERSION}:${sha256(JSON.stringify(details))}`;
-  const ticketKey = (details, tier, ticketId, width) => `${base(details)}:${tier}:${ticketId ?? "preview"}:${width}`;
+  const ticketKey = (details, tier, ticketId, width, stamp) => `${base(details)}:${tier}:${ticketId ?? "preview"}:${width}${stamp ? `:${stamp}` : ""}`;
 
   return {
     /** Checks and saves an uploaded poster, and returns its hash */
@@ -46,17 +46,18 @@ function createGallery({ storage }) {
     /** The event's own artwork, without ticket text */
     banner: (details) => picture(`${base(details)}:banner`, async () => bannerSvg(details, await posterOf(details)), BANNER),
 
-    ticket: (details, tier, ticketId, small) => {
+    /** stamp is printed across the ticket, for example after the event */
+    ticket: (details, tier, ticketId, small, stamp) => {
       const width = small ? SMALL : FULL;
-      return picture(ticketKey(details, tier, ticketId, width), async () => ticketSvg({ details, tier, ticketId, poster: await posterOf(details) }), width);
+      return picture(ticketKey(details, tier, ticketId, width, stamp), async () => ticketSvg({ details, tier, ticketId, stamp, poster: await posterOf(details) }), width);
     },
     /**
      * The picture for wallets: its ipfs:// address, or without IPFS the picture itself. MetaMask drops https picture
      * links that its link check does not trust, and then shows only the ticket number.
      */
-    async forWallets(details, tier, ticketId) {
-      return (await storage.publish(ticketKey(details, tier, ticketId, FULL), () => this.ticket(details, tier, ticketId)))
-        || inline((await this.ticket(details, tier, ticketId, true)).data);
+    async forWallets(details, tier, ticketId, stamp) {
+      return (await storage.publish(ticketKey(details, tier, ticketId, FULL, stamp), () => this.ticket(details, tier, ticketId, false, stamp)))
+        || inline((await this.ticket(details, tier, ticketId, true, stamp)).data);
     },
 
     /** All ticket types of an event that is still being written. Nothing is saved. */
@@ -70,10 +71,8 @@ function createGallery({ storage }) {
   };
 }
 
-const STATUS = ["Not on sale yet", "Valid", "Event ended", "Event cancelled", "Event ended", "Event ended"];
-
 /** ERC-721 metadata. Built only from the approved description and the contract. */
-function ticketMetadata({ details, tier, ticketId, state, image, publicUrl }) {
+function ticketMetadata({ details, tier, ticketId, stamp, image, publicUrl }) {
   const number = String(ticketId % 1000000).padStart(5, "0");
   const place = [details.venue, details.city].filter(Boolean).join(", ");
   return {
@@ -83,7 +82,7 @@ function ticketMetadata({ details, tier, ticketId, state, image, publicUrl }) {
     external_url: `${publicUrl}/tickets/${ticketId}`,
     attributes: [
       ["Event", details.name], details.category && ["Event Type", details.category], details.artist && ["Artist", details.artist], ["Venue", details.venue], details.city && ["City", details.city],
-      ["Ticket Type", TIERS[tier]], ["Ticket Number", number], ["Serial", serialOf(ticketId)], ["Theme", THEMES[details.theme].label], ["Status", STATUS[state]],
+      ["Ticket Type", TIERS[tier]], ["Ticket Number", number], ["Serial", serialOf(ticketId)], ["Theme", THEMES[details.theme].label], ["Status", stamp || "Valid"],
     ].filter(Boolean).map(([trait_type, value]) => ({ trait_type, value }))
       .concat({ display_type: "date", trait_type: "Event Date", value: details.startsAt }),
   };
